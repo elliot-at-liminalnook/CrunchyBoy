@@ -11,22 +11,20 @@ repo=$(realpath "$1") work=$(realpath -m "$2") out=$(realpath -m "$3")
 profile=$work/profile
 rm -rf "$profile"
 mkdir -p "$work" "$out"
-cp -r /usr/share/archiso/configs/releng "$profile"
+cp -R /usr/share/archiso/configs/releng "$profile"
 
 root=$profile/airootfs
 cb=$root/opt/crunchyboy
-mkdir -p "$cb" "$root/usr/local/bin" "$root/etc/systemd/system/multi-user.target.wants"
-cp -r "$repo" "$cb/repo"
-cp -r "$here/rootfs" "$here/packages" "$cb/"
+mkdir -p "$cb" "$root/usr/local/bin"
+cp -R "$repo" "$cb/repo"
+cp -R "$here/rootfs" "$here/packages" "$cb/"
 cp "$here/installer/chroot-setup" "$cb/"
-cp "$here/installer/crunchyboy-install" "$here"/live/crunchyboy-{live,autotest} "$root/usr/local/bin/"
-cp "$here/live/crunchyboy-autotest.service" "$root/etc/systemd/system/"
-ln -s ../crunchyboy-autotest.service "$root/etc/systemd/system/multi-user.target.wants/"
+cp "$here/installer/crunchyboy-install" "$here/live/crunchyboy-live" "$root/usr/local/bin/"
 echo 'crunchyboy-live' >>"$root/root/.zlogin"
 
 # archiso resets file modes unless told otherwise.
 perms=''
-for f in /usr/local/bin/crunchyboy-{install,live,autotest} /opt/crunchyboy/chroot-setup \
+for f in /usr/local/bin/crunchyboy-{install,live} /opt/crunchyboy/chroot-setup \
          /opt/crunchyboy/rootfs/usr/local/bin/crunchyboy-rollback; do
     perms+="  [\"$f\"]=\"0:0:755\"\n"
 done

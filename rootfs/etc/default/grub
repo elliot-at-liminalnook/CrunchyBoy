@@ -9,3 +9,6 @@ GRUB_PRELOAD_MODULES="part_gpt part_msdos"
 GRUB_GFXMODE=auto
 GRUB_GFXPAYLOAD_LINUX=keep
 GRUB_DISABLE_RECOVERY=true
+GRUB_BACKGROUND="/boot/grub/crunchyboy.png"
+GRUB_COLOR_NORMAL="light-gray/black"
+GRUB_COLOR_HIGHLIGHT="light-cyan/black"

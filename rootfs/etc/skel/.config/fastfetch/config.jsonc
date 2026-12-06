@@ -1,0 +1,27 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "type": "file",
+    "source": "~/.config/fastfetch/logo.txt",
+    "color": { "1": "blue", "2": "magenta", "3": "yellow", "4": "cyan", "5": "green" },
+    "padding": { "top": 1, "left": 2, "right": 3 }
+  },
+  "display": { "separator": "  ", "color": { "keys": "blue" } },
+  "modules": [
+    { "type": "title", "color": { "user": "magenta", "at": "white", "host": "blue" } },
+    { "type": "custom", "format": "stay crunchy", "outputColor": "bright_black" },
+    "break",
+    { "type": "os", "key": "os    " },
+    { "type": "kernel", "key": "kernel" },
+    { "type": "wm", "key": "wm    " },
+    { "type": "terminal", "key": "term  " },
+    { "type": "shell", "key": "shell " },
+    { "type": "cpu", "key": "cpu   " },
+    { "type": "gpu", "key": "gpu   " },
+    { "type": "memory", "key": "memory" },
+    { "type": "disk", "key": "disk  ", "folders": "/" },
+    { "type": "uptime", "key": "uptime" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}

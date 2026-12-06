@@ -16,4 +16,6 @@ Singleton {
     readonly property string font: "JetBrainsMono Nerd Font"
     readonly property int fontSize: 13
     readonly property int barHeight: 32
+
+    readonly property url wallpaper: "file:///usr/share/backgrounds/crunchyboy/horizon.png"
 }

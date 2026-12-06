@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=CrunchyBoy
+Description=Pulsing chip logo with a boot progress line
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/crunchyboy
+ScriptFile=/usr/share/plymouth/themes/crunchyboy/crunchyboy.script

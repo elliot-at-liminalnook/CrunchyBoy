@@ -4,3 +4,6 @@ font-size = 12
 window-padding-x = 8
 window-padding-y = 6
 command = fish
+background-opacity = 0.9
+background-blur = true
+cursor-style = block

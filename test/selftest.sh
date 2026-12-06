@@ -32,14 +32,30 @@ check "audio server is running"           pgrep -u elliot -x pipewire
 check "shell tools work in fish"          sudo -u elliot fish -c 'type -q starship; and type -q eza; and type -q zoxide'
 check "key applications installed"        pacman -Q steam firefox chromium discord signal-desktop telegram-desktop vlc ghostty thunar
 check "dev tools installed"               pacman -Q docker kubectl helm k9s kind tailscale
-if [[ -e /opt/crunchyboy-expect-aur ]] || pacman -Q 1password >/dev/null 2>&1; then
-    check "AUR applications installed"    pacman -Q visual-studio-code-bin 1password zoom claude-code
-fi
+check "AUR applications installed"        pacman -Q visual-studio-code-bin 1password zoom claude-code
 check "32-bit graphics driver for Steam"  pacman -Q lib32-vulkan-radeon lib32-mesa
 check "package keyring is initialised"    pacman-key --list-keys
 
+# A short tour of the desktop for the screen recording: terminal, launcher,
+# file manager, a second workspace. Not a pass/fail check.
+as_user() {
+    local sig; sig=$(ls /run/user/1000/hypr 2>/dev/null | head -1)
+    sudo -u elliot env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 \
+        HYPRLAND_INSTANCE_SIGNATURE="$sig" "$@" >/dev/null 2>&1
+}
+demo() {
+    as_user hyprctl dispatch 'hl.dsp.exec_cmd("ghostty -e fish -c \"fastfetch; exec fish\"")'; sleep 12
+    as_user qs ipc call launcher toggle; sleep 6
+    as_user qs ipc call launcher toggle; sleep 2
+    as_user hyprctl dispatch 'hl.dsp.exec_cmd("thunar")'; sleep 10
+    as_user hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'; sleep 3
+    as_user hyprctl dispatch 'hl.dsp.exec_cmd("ghostty -e btop")'; sleep 10
+    as_user hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })'; sleep 4
+}
+
 case $phase in
     install)
+        pgrep -u elliot -x Hyprland >/dev/null && demo
         # Change the system, then roll back to the baseline snapshot. The next
         # boot (phase "rollback") must not see the change.
         touch /etc/crunchyboy-rollback-marker

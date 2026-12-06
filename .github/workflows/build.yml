@@ -32,7 +32,7 @@ jobs:
       - name: Test ISO in a virtual machine
         run: |
           docker run --rm --privileged -v "$PWD:/work" -v /dev:/dev archlinux:latest bash -c '
-            pacman -Sy --noconfirm --needed qemu-base edk2-ovmf libarchive >/dev/null
+            pacman -Sy --noconfirm --needed qemu-base edk2-ovmf libarchive socat ffmpeg >/dev/null
             /work/test/vm-test.sh /work/build/out/*.iso /work/build/vm'
 
       - name: Upload ISO
@@ -47,6 +47,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vm-logs
-          path: build/vm/*.log
+          name: vm-logs-and-recordings
+          path: |
+            build/vm/*.log
+            build/vm/*.gif
           if-no-files-found: ignore

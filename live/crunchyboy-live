@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Shown on the first console of the live USB: runs the installer.
 [[ $(tty) == /dev/tty1 ]] || exit 0
-grep -qw crunchyboy.autotest /proc/cmdline && exit 0
+
+# The automated VM test boots with "crunchyboy.vmtest" and follows along over
+# the serial port so it knows when to type and when the install is finished.
+# It drives this same interactive installer with keystrokes.
+marker() {
+    if grep -qw crunchyboy.vmtest /proc/cmdline; then echo "$1" >/dev/ttyS0; fi
+}
 
 clear
 cat <<'BANNER'
@@ -15,10 +21,13 @@ cat <<'BANNER'
   installer
 
 BANNER
+marker CRUNCHYBOY-INSTALLER-STARTED
 if crunchyboy-install; then
+    marker CRUNCHYBOY-INSTALL-OK
     read -rp "Press Enter to reboot (remove the USB stick first)... "
     reboot
 else
+    marker CRUNCHYBOY-INSTALL-FAILED
     echo
     echo "Installation did not finish. You are in a root shell; run 'crunchyboy-install' to retry."
 fi

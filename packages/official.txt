@@ -56,7 +56,6 @@ xdg-desktop-portal-gtk
 hyprpolkitagent
 hyprlock
 hypridle
-hyprpaper
 quickshell
 qt6-wayland
 qt5-wayland

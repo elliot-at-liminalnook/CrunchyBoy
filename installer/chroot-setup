@@ -32,6 +32,9 @@ sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
 sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/conf.d/snapper
 chmod 750 /.snapshots
 
+# Rebuild the boot images now that the splash theme is in place.
+mkinitcpio -P >/dev/null 2>&1
+
 # Bootloader. The removable-media path makes the disk bootable even if the
 # firmware loses its boot entry; the named entry is added when possible.
 grub-install --target=x86_64-efi --efi-directory=/efi --removable --no-nvram >/dev/null
