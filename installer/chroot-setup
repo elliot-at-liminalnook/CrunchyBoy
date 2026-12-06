@@ -68,7 +68,7 @@ grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
 systemctl -q enable \
     NetworkManager nftables bluetooth tailscaled docker.socket coolercontrold \
     grub-btrfsd snapper-cleanup.timer snapper-timeline.timer fstrim.timer systemd-timesyncd \
-    cups.socket avahi-daemon fwupd-refresh.timer paccache.timer crunchyboy-bootmenu
+    cups.socket avahi-daemon fwupd-refresh.timer paccache.timer crunchyboy-bootmenu lactd
 # Per-user services: the keyring apps store logins in, and the SSH key agent.
 systemctl -q --global enable gnome-keyring-daemon.socket ssh-agent.socket
 # Let programs find printers and other devices by their .local names.
