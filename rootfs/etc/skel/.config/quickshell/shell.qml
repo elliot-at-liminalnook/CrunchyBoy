@@ -1,4 +1,5 @@
-// CrunchyBoy desktop shell: a top bar on every monitor plus an app launcher.
+// CrunchyBoy desktop shell. Everything on screen that is not an app window
+// is defined in this folder; save a file and the shell reloads.
 // Docs: https://quickshell.org/docs
 import Quickshell
 
@@ -19,5 +20,14 @@ ShellRoot {
         }
     }
 
+    Notifications {}
+    Osd {}
+
+    // Panels, each opened with a key (see Keys.qml) or from the bar.
     Launcher {}
+    Clipboard {}
+    PowerMenu {}
+    Keys {}
+    Wifi {}
+    BluetoothPanel {}
 }

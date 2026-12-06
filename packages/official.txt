@@ -110,5 +110,51 @@ openrgb
 liquidctl
 coolercontrol
 
-# File manager
+# File manager: USB drives, trash, phones, thumbnails, archives
 thunar
+gvfs
+gvfs-mtp
+tumbler
+udiskie
+thunar-archive-plugin
+file-roller
+imv
+
+# Desktop helpers used by the Quickshell config and key bindings
+libnotify
+cliphist
+playerctl
+hyprsunset
+hyprpicker
+satty
+gpu-screen-recorder
+bluetui
+
+# Logins and keys: system keyring for apps, SSH client and agent
+gnome-keyring
+libsecret
+openssh
+
+# Upkeep: compressed RAM swap, firmware updates, update checks, cache cleanup
+zram-generator
+fwupd
+pacman-contrib
+
+# Printing
+cups
+cups-pdf
+system-config-printer
+avahi
+nss-mdns
+
+# More terminal tools
+neovim
+helix
+zellij
+tmux
+git-delta
+direnv
+tealdeer
+dust
+duf
+yazi

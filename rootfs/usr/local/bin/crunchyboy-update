@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Update everything: system packages, the handful of AUR apps, and firmware.
+# A snapshot is taken automatically before and after, so a bad update can be
+# undone from the boot menu or with crunchyboy-rollback.
+set -uo pipefail
+B=$'\e[1m' M=$'\e[35m' R=$'\e[0m'
+
+printf '\n  %s>%s %sPackages%s\n\n' "$M" "$R" "$B" "$R"
+paru -Syu
+
+printf '\n  %s>%s %sFirmware%s\n\n' "$M" "$R" "$B" "$R"
+if fwupdmgr refresh --force >/dev/null 2>&1; then
+    fwupdmgr get-updates || true
+    echo "  To install firmware updates: fwupdmgr update"
+else
+    echo "  Could not reach the firmware service (offline?)."
+fi
+
+qs ipc call bar checkUpdates >/dev/null 2>&1
+printf '\n  Done. Press Enter to close. '
+read -r _

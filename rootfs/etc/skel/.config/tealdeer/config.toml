@@ -1,0 +1,4 @@
+# tldr: short practical examples for a command, e.g. "tldr tar".
+# The example pages are downloaded the first time and refreshed monthly.
+[updates]
+auto_update = true

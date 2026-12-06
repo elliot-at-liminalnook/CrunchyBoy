@@ -63,3 +63,29 @@ make it permanent:
 
 Or, from a running system, `snapper list` and `crunchyboy-rollback <number>`.
 `/home` is never touched by a rollback.
+
+## Day to day
+
+Press **Super+/** for a searchable list of every key binding. The ones worth
+knowing first:
+
+| Key | What it does |
+| --- | --- |
+| Super+Space | App launcher |
+| Super+Return | Terminal |
+| Super+C | Clipboard history |
+| Super+N / Super+Shift+B | Wi-Fi / Bluetooth panels |
+| Super+Escape | Lock, log out, restart, shut down |
+| Super+R | Start or stop a screen recording (saved to `~/Videos`) |
+| Super+Shift+S | Screenshot a region and annotate it |
+
+- **Updates:** a green arrow appears in the bar when updates are waiting.
+  Click it, or run `update`. It updates packages, the AUR apps and checks
+  for firmware; a snapshot is taken before and after.
+- **Your files:** `/home` is snapshotted hourly (kept for about a week) in
+  `/home/.snapshots`. The Steam library and `~/.cache` are left out.
+- **Logins:** apps store logins in a keyring that opens automatically at
+  login. It has no password of its own, so its contents are protected only by
+  file permissions, in keeping with auto-login and an unencrypted disk.
+- **Desktop shell:** the bar, notifications and every panel are QML files in
+  `~/.config/quickshell`. Edit and save; the shell reloads itself.

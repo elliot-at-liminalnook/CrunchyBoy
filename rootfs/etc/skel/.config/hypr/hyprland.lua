@@ -22,6 +22,9 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("qs")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    hl.exec_cmd("wl-paste --watch cliphist store")            -- clipboard history
+    hl.exec_cmd("udiskie --automount --notify --no-tray")     -- mount USB drives
+    hl.exec_cmd("hyprsunset")                                 -- night light, see hyprsunset.conf
 end)
 
 hl.env("XCURSOR_SIZE", "24")
@@ -93,6 +96,17 @@ hl.bind(mod .. " + J",      hl.dsp.layout("togglesplit"))
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd("hyprlock"))
 hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
 hl.bind("Print", hl.dsp.exec_cmd("grim -g \"$(slurp)\" - | wl-copy"))
+hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("grim -g \"$(slurp)\" - | satty --filename -"))
+hl.bind(mod .. " + R",         hl.dsp.exec_cmd("crunchyboy-record"))
+hl.bind(mod .. " + P",         hl.dsp.exec_cmd("hyprpicker --autocopy"))
+hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd("crunchyboy-nightlight"))
+
+-- Panels drawn by Quickshell (~/.config/quickshell). Super+/ lists every key.
+hl.bind(mod .. " + C",         hl.dsp.exec_cmd("qs ipc call clipboard toggle"))
+hl.bind(mod .. " + N",         hl.dsp.exec_cmd("qs ipc call wifi toggle"))
+hl.bind(mod .. " + SHIFT + B", hl.dsp.exec_cmd("qs ipc call bluetooth toggle"))
+hl.bind(mod .. " + Escape",    hl.dsp.exec_cmd("qs ipc call power toggle"))
+hl.bind(mod .. " + slash",     hl.dsp.exec_cmd("qs ipc call keys toggle"))
 
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
     hl.bind(mod .. " + " .. dir,          hl.dsp.focus({ direction = dir }))
@@ -112,6 +126,9 @@ hl.bind(mod .. " + mouse:273",  hl.dsp.window.resize(), { mouse = true })
 
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true })
+hl.bind("XF86AudioPlay",        hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioNext",        hl.dsp.exec_cmd("playerctl next"),       { locked = true })
+hl.bind("XF86AudioPrev",        hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
 hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true })
 
 ----------------------------------------------------------------- window rules

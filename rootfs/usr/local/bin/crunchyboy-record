@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Start or stop a screen recording (Super+R). Saves to ~/Videos with sound
+# from whatever is playing. A red "rec" shows in the bar while it runs.
+pidfile=${XDG_RUNTIME_DIR:-/tmp}/crunchyboy-record.pid
+
+if [[ -f $pidfile ]] && kill -0 "$(<"$pidfile")" 2>/dev/null; then
+    kill -INT "$(<"$pidfile")"
+    rm -f "$pidfile"
+    qs ipc call bar recording false >/dev/null 2>&1
+    notify-send -a "Screen recording" "Recording saved" "In your Videos folder"
+    exit 0
+fi
+
+mkdir -p ~/Videos
+out=~/Videos/recording-$(date +%Y%m%d-%H%M%S).mp4
+gpu-screen-recorder -w screen -f 60 -a default_output -o "$out" >/dev/null 2>&1 &
+pid=$!
+sleep 1
+if kill -0 "$pid" 2>/dev/null; then
+    echo "$pid" >"$pidfile"
+    qs ipc call bar recording true >/dev/null 2>&1
+else
+    notify-send -u critical -a "Screen recording" "Could not start recording" "Run gpu-screen-recorder in a terminal to see why"
+    exit 1
+fi

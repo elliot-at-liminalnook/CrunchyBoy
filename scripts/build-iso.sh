@@ -33,9 +33,11 @@ ln -sf /dev/null "$root/etc/systemd/system/mkinitcpio-generate-shutdown-ramfs.se
 
 # archiso resets file modes unless told otherwise.
 perms=''
-for f in /usr/local/bin/crunchyboy-{install,live,hwcheck} /opt/crunchyboy/chroot-setup \
-         /opt/crunchyboy/rootfs/usr/local/bin/crunchyboy-{rollback,hwcheck}; do
+for f in /usr/local/bin/crunchyboy-{install,live,hwcheck} /opt/crunchyboy/chroot-setup; do
     perms+="  [\"$f\"]=\"0:0:755\"\n"
+done
+for f in "$here"/rootfs/usr/local/bin/*; do
+    perms+="  [\"/opt/crunchyboy/rootfs/usr/local/bin/${f##*/}\"]=\"0:0:755\"\n"
 done
 sed -i -e 's/^iso_name=.*/iso_name="crunchyboy"/' \
        -e "s/^iso_label=.*/iso_label=\"CRUNCHYBOY_$(date +%Y%m)\"/" \

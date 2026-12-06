@@ -1,0 +1,5 @@
+// Zellij: split panes and tabs inside one terminal. Start it with: zellij
+theme "tokyo-night"
+default_shell "fish"
+pane_frames false
+show_startup_tips false

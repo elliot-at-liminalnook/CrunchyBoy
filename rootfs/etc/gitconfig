@@ -1,0 +1,15 @@
+# System-wide git defaults. Your own ~/.gitconfig overrides these.
+[init]
+	defaultBranch = main
+[core]
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+	line-numbers = true
+	syntax-theme = TwoDark
+[merge]
+	conflictStyle = zdiff3
+[pull]
+	rebase = true

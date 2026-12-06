@@ -17,8 +17,10 @@ curl -fsSL https://downloads.1password.com/linux/keys/1password.asc | gpg --impo
 while read -r name commit; do
     git clone -q "https://aur.archlinux.org/$name.git" "$work/$name"
     git -C "$work/$name" -c advice.detachedHead=false checkout -q "$commit"
-    # -d: these are repackaged vendor binaries with no build step, so their
-    # runtime dependencies are not needed here (the installer resolves them).
+    # -d: skip dependency checks. Most of these are repackaged vendor binaries
+    # with no build step, and the installer resolves runtime dependencies.
+    # paru is compiled, and its one build dependency (rust) is installed by
+    # ci-build.sh.
     (cd "$work/$name" && PKGDEST=$out PKGEXT=.pkg.tar.zst makepkg -d --noconfirm)
 done < <(grep -vE '^\s*(#|$)' "$here/packages/aur.txt")
 ls -1 "$out"

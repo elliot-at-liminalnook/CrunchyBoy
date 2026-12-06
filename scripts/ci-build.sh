@@ -15,7 +15,7 @@ pacman-key --populate archlinux
 
 grep -q '^\[multilib\]' /etc/pacman.conf ||
     printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >>/etc/pacman.conf
-pacman -Syu --noconfirm --needed archiso base-devel git
+pacman -Syu --noconfirm --needed archiso base-devel git rust
 
 id builder &>/dev/null || useradd -m builder
 install -d -o builder "$build/aur"

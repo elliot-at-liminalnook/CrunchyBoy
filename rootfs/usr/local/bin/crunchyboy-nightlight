@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Switch the night light on or off by hand (Super+Shift+N).
+flag=${XDG_RUNTIME_DIR:-/tmp}/crunchyboy-nightlight
+if [[ -e $flag ]]; then
+    hyprctl hyprsunset identity >/dev/null && rm -f "$flag"
+    notify-send -a "Night light" "Night light off"
+else
+    hyprctl hyprsunset temperature 4500 >/dev/null && touch "$flag"
+    notify-send -a "Night light" "Night light on"
+fi

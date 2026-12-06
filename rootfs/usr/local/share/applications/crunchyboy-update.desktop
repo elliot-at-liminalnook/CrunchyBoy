@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Update System
+GenericName=Packages and firmware
+Exec=ghostty -e crunchyboy-update
+Icon=system-software-update
+Categories=System;

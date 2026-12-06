@@ -17,6 +17,8 @@ echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' >/etc/pacman.d/mi
 sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
 
 # User. /etc/skel already holds the desktop configuration.
+chmod 700 /etc/skel/.local/share/keyrings
+chmod 600 /etc/skel/.local/share/keyrings/*
 useradd -m -G wheel,docker,video,input -s /bin/bash "$USERNAME"
 passwd -l root >/dev/null
 echo '%wheel ALL=(ALL:ALL) ALL' >/etc/sudoers.d/wheel
@@ -32,6 +34,26 @@ sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
 sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/conf.d/snapper
 chmod 750 /.snapshots
 
+# Your own files get snapshots too, on a timer (hourly, thinned out to a
+# week of dailies), independent of the system ones: rolling the OS back
+# never touches /home and vice versa. Browse them in /home/.snapshots.
+snapper --no-dbus -c home create-config /home
+sed -i -e 's/^TIMELINE_LIMIT_HOURLY=.*/TIMELINE_LIMIT_HOURLY="8"/' \
+       -e 's/^TIMELINE_LIMIT_DAILY=.*/TIMELINE_LIMIT_DAILY="7"/' \
+       -e 's/^TIMELINE_LIMIT_WEEKLY=.*/TIMELINE_LIMIT_WEEKLY="2"/' \
+       -e 's/^TIMELINE_LIMIT_MONTHLY=.*/TIMELINE_LIMIT_MONTHLY="0"/' \
+       -e 's/^TIMELINE_LIMIT_QUARTERLY=.*/TIMELINE_LIMIT_QUARTERLY="0"/' \
+       -e 's/^TIMELINE_LIMIT_YEARLY=.*/TIMELINE_LIMIT_YEARLY="0"/' \
+       -e "s/^ALLOW_USERS=.*/ALLOW_USERS=\"$USERNAME\"/" \
+       /etc/snapper/configs/home
+sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root home"/' /etc/conf.d/snapper
+# Game libraries and caches are big and replaceable: as their own subvolumes
+# they are left out of those snapshots, so deleting a game frees its space.
+for dir in .local/share/Steam .cache; do
+    btrfs subvolume create "/home/$USERNAME/$dir" >/dev/null
+    chown "$USERNAME:$USERNAME" "/home/$USERNAME/$dir"
+done
+
 # Rebuild the boot images now that the splash theme is in place.
 mkinitcpio -P >/dev/null 2>&1
 
@@ -45,7 +67,12 @@ grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
 
 systemctl -q enable \
     NetworkManager nftables bluetooth tailscaled docker.socket coolercontrold \
-    grub-btrfsd snapper-cleanup.timer fstrim.timer systemd-timesyncd
+    grub-btrfsd snapper-cleanup.timer snapper-timeline.timer fstrim.timer systemd-timesyncd \
+    cups.socket avahi-daemon fwupd-refresh.timer paccache.timer
+# Per-user services: the keyring apps store logins in, and the SSH key agent.
+systemctl -q --global enable gnome-keyring-daemon.socket ssh-agent.socket
+# Let programs find printers and other devices by their .local names.
+sed -i 's/^hosts: mymachines /hosts: mymachines mdns_minimal [NOTFOUND=return] /' /etc/nsswitch.conf
 
 # Baseline to roll back to, taken last so it includes everything above.
 snapper --no-dbus -c root create -d "Fresh install"
