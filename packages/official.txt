@@ -1,0 +1,110 @@
+# CrunchyBoy target system: packages from the official Arch repositories
+# (core, extra, multilib). Each one's package page on archlinux.org was opened
+# and checked on 2026-12-06: repository, upstream URL, licence, maintainers.
+
+# Base system
+base
+base-devel
+linux-zen
+linux-zen-headers
+linux
+linux-firmware
+amd-ucode
+sudo
+git
+man-db
+unzip
+xdg-user-dirs
+
+# Boot, filesystem, snapshot rollback
+grub
+efibootmgr
+btrfs-progs
+snapper
+snap-pac
+grub-btrfs
+inotify-tools
+plymouth
+
+# Network and Bluetooth
+networkmanager
+bluez
+bluez-utils
+tailscale
+
+# Graphics (AMD Radeon RX 9070 XT), 64-bit and 32-bit for Steam
+mesa
+lib32-mesa
+vulkan-radeon
+lib32-vulkan-radeon
+
+# Audio
+pipewire
+pipewire-pulse
+pipewire-alsa
+pipewire-jack
+wireplumber
+lib32-pipewire
+noise-suppression-for-voice
+pavucontrol
+
+# Desktop: Hyprland + Quickshell
+hyprland
+uwsm
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+hyprpolkitagent
+hyprlock
+hypridle
+hyprpaper
+quickshell
+qt6-wayland
+qt5-wayland
+xorg-xwayland
+grim
+slurp
+wl-clipboard
+ttf-jetbrains-mono-nerd
+noto-fonts
+noto-fonts-cjk
+noto-fonts-emoji
+
+# Terminal, shell, command-line tools
+ghostty
+fish
+starship
+ripgrep
+fd
+fzf
+bat
+eza
+zoxide
+lazygit
+btop
+fastfetch
+jq
+github-cli
+
+# Applications
+steam
+firefox
+chromium
+discord
+signal-desktop
+telegram-desktop
+vlc
+vlc-plugins-all
+
+# Development
+docker
+docker-compose
+docker-buildx
+kubectl
+helm
+k9s
+kind
+
+# RGB lighting and cooling
+openrgb
+liquidctl
+coolercontrol
