@@ -31,6 +31,10 @@ cat <<BANNER
 
 
 BANNER
+# Before anything is erased: does Linux have a driver for this machine?
+printf '  \e[1mHardware\e[0m\n'
+crunchyboy-hwcheck || printf '\n  \e[1;31mSomething essential has no driver. Installing is not recommended.\e[0m\n'
+echo
 marker CRUNCHYBOY-INSTALLER-STARTED
 if crunchyboy-install; then
     marker CRUNCHYBOY-INSTALL-OK

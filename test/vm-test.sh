@@ -123,6 +123,7 @@ boot_installed() { # <phase> <recording-name>
         -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.cb-selftest.service=$unit" \
         -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$dropin" \
         -smbios "type=11,value=io.systemd.credential.binary:cb.selftest=$(b64 <"$here/selftest.sh")" \
+        -smbios "type=11,value=io.systemd.credential.binary:cb.devices=$(grep -v '^#' "$here/../hardware/devices.tsv" | b64)" \
         -smbios "type=11,value=io.systemd.credential:cb.phase=$phase" &
     qemu_pid=$!
     sleep 2

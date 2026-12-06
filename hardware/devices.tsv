@@ -1,0 +1,24 @@
+# The devices in (or likely in) the target PC, and the kernel driver each must
+# resolve to. Checked against the installed kernel in the VM test on every
+# build, so a kernel update that drops support fails the build.
+#
+# PC: iBUYPOWER RDY Element 9 Pro R08V2: Ryzen 7 7800X3D, Radeon RX 9070 XT,
+# ASUS B650EM MAX GAMING WIFI. ASUS does not publish which Wi-Fi/Bluetooth
+# module the board carries, so every plausible one is listed.
+#
+# name<TAB>modalias<TAB>driver
+Graphics: Radeon RX 9070 XT	pci:v00001002d00007550sv00001002sd00000000bc03sc00i00	amdgpu
+Graphics card HDMI/DP audio	pci:v00001002d0000AB40sv00001002sd00000000bc04sc03i00	snd_hda_intel
+Motherboard audio	pci:v00001022d000015E3sv00001043sd00000000bc04sc03i00	snd_hda_intel
+Ethernet: Realtek 1 Gb	pci:v000010ECd00008168sv00001043sd00000000bc02sc00i00	r8169
+Ethernet: Realtek 2.5 Gb	pci:v000010ECd00008125sv00001043sd00000000bc02sc00i00	r8169
+Wi-Fi: Realtek RTL8851BE	pci:v000010ECd0000B851sv00001043sd00000000bc02sc80i00	rtw89_8851be
+Wi-Fi: Realtek RTL8852BE	pci:v000010ECd0000B852sv00001043sd00000000bc02sc80i00	rtw89_8852be
+Wi-Fi: MediaTek MT7902	pci:v000014C3d00007902sv00001043sd00000000bc02sc80i00	mt7921e
+Wi-Fi: MediaTek MT7921	pci:v000014C3d00007961sv00001043sd00000000bc02sc80i00	mt7921e
+Wi-Fi: MediaTek MT7922	pci:v000014C3d00000616sv00001043sd00000000bc02sc80i00	mt7921e
+Bluetooth (USB)	usb:v0BDApB851d0000dcE0dsc01dp01icE0isc01ip01in00	btusb
+NVMe SSD	pci:v0000144Dd0000A80Asv00000000sd00000000bc01sc08i02	nvme
+SMBus (RGB memory control)	pci:v00001022d0000790Bsv00001043sd00000000bc0Csc05i00	i2c_piix4
+DualSense controller (USB)	hid:b0003g0001v0000054Cp00000CE6	hid_playstation
+DualSense controller (Bluetooth)	hid:b0005g0001v0000054Cp00000CE6	hid_playstation

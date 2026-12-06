@@ -15,6 +15,8 @@ git
 man-db
 unzip
 xdg-user-dirs
+pciutils
+usbutils
 
 # Boot, filesystem, snapshot rollback
 grub

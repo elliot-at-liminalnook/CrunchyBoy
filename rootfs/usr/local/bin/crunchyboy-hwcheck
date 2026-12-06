@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Show the hardware in this machine that matters and whether Linux has a
+# driver bound to it. Run it from the live USB before installing, or any time.
+#   exit status 0: everything essential has a driver
+#   exit status 1: graphics, storage or all networking is missing a driver
+set -uo pipefail
+
+ok=$'\e[32mok\e[0m' bad=$'\e[1;31m!!\e[0m' dim=$'\e[90m' r=$'\e[0m'
+fatal=0 net=0
+
+row() { # <status> <kind> <device> <driver>
+    printf '  %s  %-10s %-52.52s %s%s%s\n' "$1" "$2" "$3" "$dim" "$4" "$r"
+}
+
+# One line per PCI device: class code, name, bound driver.
+while IFS=$'\t' read -r class name driver; do
+    case $class in
+        03*) kind=graphics ;;
+        0200) kind=ethernet ;;
+        0280) kind=wifi ;;
+        0403|0401) kind=audio ;;
+        0108|0106) kind=storage ;;
+        *) continue ;;
+    esac
+    if [[ -n $driver ]]; then
+        row "$ok" "$kind" "$name" "$driver"
+        [[ $kind == ethernet || $kind == wifi ]] && net=1
+    else
+        row "$bad" "$kind" "$name" "no driver"
+        [[ $kind == graphics || $kind == storage ]] && fatal=1
+    fi
+done < <(lspci -Dnnk | awk '
+    /^[0-9a-f]{4}:/ { if (dev) print cls "\t" dev "\t" drv
+                      drv = ""; cls = $0; sub(/^[^[]*\[/, "", cls); sub(/\].*/, "", cls)
+                      dev = $0; sub(/^[^ ]+ [^:]*: /, "", dev); sub(/ \[[0-9a-f]{4}:[0-9a-f]{4}\].*/, "", dev) }
+    /Kernel driver in use:/ { drv = $NF }
+    END { if (dev) print cls "\t" dev "\t" drv }')
+
+if compgen -G '/sys/class/bluetooth/hci*' >/dev/null; then
+    row "$ok" bluetooth "Bluetooth adapter" "$(basename "$(readlink -f /sys/class/bluetooth/hci0/device/driver 2>/dev/null)" 2>/dev/null)"
+else
+    row "$bad" bluetooth "no Bluetooth adapter found" ""
+fi
+
+if ((!net)); then row "$bad" network "no working network device" ""; fatal=1; fi
+
+# Firmware the kernel asked for and could not find.
+missing=$(journalctl -k -b --no-pager 2>/dev/null | grep -iE 'firmware.*(failed|not found|error)' | head -5)
+if [[ -n $missing ]]; then
+    printf '\n  %s  firmware problems reported by the kernel:\n' "$bad"
+    sed 's/^/      /' <<<"$missing"
+fi
+exit "$fatal"

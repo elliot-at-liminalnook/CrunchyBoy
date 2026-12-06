@@ -19,14 +19,15 @@ mkdir -p "$cb" "$root/usr/local/bin"
 cp -R "$repo" "$cb/repo"
 cp -R "$here/rootfs" "$here/packages" "$cb/"
 cp "$here/installer/chroot-setup" "$cb/"
-cp "$here/installer/crunchyboy-install" "$here/live/crunchyboy-live" "$root/usr/local/bin/"
+cp "$here/installer/crunchyboy-install" "$here/live/crunchyboy-live" \
+   "$here/rootfs/usr/local/bin/crunchyboy-hwcheck" "$root/usr/local/bin/"
 (cd "$cb" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
 echo 'crunchyboy-live' >>"$root/root/.zlogin"
 
 # archiso resets file modes unless told otherwise.
 perms=''
-for f in /usr/local/bin/crunchyboy-{install,live} /opt/crunchyboy/chroot-setup \
-         /opt/crunchyboy/rootfs/usr/local/bin/crunchyboy-rollback; do
+for f in /usr/local/bin/crunchyboy-{install,live,hwcheck} /opt/crunchyboy/chroot-setup \
+         /opt/crunchyboy/rootfs/usr/local/bin/crunchyboy-{rollback,hwcheck}; do
     perms+="  [\"$f\"]=\"0:0:755\"\n"
 done
 sed -i -e 's/^iso_name=.*/iso_name="crunchyboy"/' \

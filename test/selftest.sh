@@ -35,6 +35,16 @@ check "key applications installed"        pacman -Q steam firefox chromium disco
 check "dev tools installed"               pacman -Q docker kubectl helm k9s kind tailscale
 check "AUR applications installed"        pacman -Q visual-studio-code-bin 1password zoom claude-code
 check "32-bit graphics driver for Steam"  pacman -Q lib32-vulkan-radeon lib32-mesa
+
+# Drivers for the real PC's hardware (hardware/devices.tsv): the VM does not
+# have these devices, so ask the installed kernel which driver claims each ID.
+while IFS=$'\t' read -r name alias driver; do
+    [[ -n $name ]] || continue
+    check "driver for $name ($driver)" bash -c "modprobe -R '$alias' | grep -qx '$driver'"
+done </run/credentials/@system/cb.devices
+check "graphics card firmware present"    bash -c 'ls /usr/lib/firmware/amdgpu/gc_12_0_1_*.zst /usr/lib/firmware/amdgpu/psp_14_0_3_*.zst'
+check "hardware check tool runs"          bash -c 'crunchyboy-hwcheck; [[ $? -le 1 ]]'
+
 check "package keyring is initialised"    pacman-key --list-keys
 
 # A short tour of the desktop for the screen recording: terminal, launcher,
