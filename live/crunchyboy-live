@@ -9,25 +9,35 @@ marker() {
     if grep -qw crunchyboy.vmtest /proc/cmdline; then echo "$1" >/dev/ttyS0; fi
 }
 
+# Tokyo Night colours for the console (palette entries 0-15), then repaint.
+i=0
+for rgb in 1a1b26 f7768e 9ece6a e0af68 7aa2f7 bb9af7 7dcfff c0caf5 \
+           565f89 f7768e 9ece6a e0af68 7aa2f7 bb9af7 7dcfff c0caf5; do
+    printf '\e]P%x%s' "$i" "$rgb"; i=$((i + 1))
+done
 clear
-cat <<'BANNER'
 
-   ____                       _           ____
-  / ___|_ __ _   _ _ __   ___| |__  _   _| __ )  ___  _   _
- | |   | '__| | | | '_ \ / __| '_ \| | | |  _ \ / _ \| | | |
- | |___| |  | |_| | | | | (__| | | | |_| | |_) | (_) | |_| |
-  \____|_|   \__,_|_| |_|\___|_| |_|\__, |____/ \___/ \__, |
-                                    |___/             |___/
-  installer
+b=$'\e[34m' m=$'\e[35m' g=$'\e[32m' y=$'\e[33m' c=$'\e[36m' d=$'\e[90m' w=$'\e[1;37m' r=$'\e[0m'
+cat <<BANNER
+
+
+  $b      ┬  ┬  ┬  ┬
+  $b   ┌──┴──┴──┴──┘  $y·
+  $b  ─┤  $m┌──────┐    $c·
+  $b  ─┤  $m│ $g>_   $m│  $b├─      ${w}C R U N C H Y B O Y$r
+  $b  ─┤  $m└──────┘  $b├─      ${d}installer$r
+  $b   └──┬──┬──┬──┬──┘
+  $b      ┴  ┴  ┴  ┴$r
+
 
 BANNER
 marker CRUNCHYBOY-INSTALLER-STARTED
 if crunchyboy-install; then
     marker CRUNCHYBOY-INSTALL-OK
-    read -rp "Press Enter to reboot (remove the USB stick first)... "
+    read -rp "  Remove the USB stick, then press Enter to reboot. "
     reboot
 else
     marker CRUNCHYBOY-INSTALL-FAILED
     echo
-    echo "Installation did not finish. You are in a root shell; run 'crunchyboy-install' to retry."
+    echo "  You are in a root shell. Run 'crunchyboy-install' to try again."
 fi

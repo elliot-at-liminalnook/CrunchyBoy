@@ -4,11 +4,14 @@
 #
 #   crunchyboy-install                     interactive (the normal case)
 #   crunchyboy-install --disk /dev/X --yes --password-stdin    scripted, for tests
+#
+# Full output of every command goes to /tmp/crunchyboy-install.log.
 set -euo pipefail
 umask 022
 
 CB=${CB_ROOT:-/opt/crunchyboy}
 MNT=${CB_MNT:-/mnt}
+LOG=/tmp/crunchyboy-install.log
 USERNAME=elliot
 HOSTNAME=crunchyboy
 TIMEZONE=America/New_York
@@ -16,8 +19,36 @@ BTRFS_OPTS=noatime,compress=zstd:1
 
 disk='' assume_yes=0 password=''
 
-die() { printf '\e[1;31merror:\e[0m %s\n' "$*" >&2; exit 1; }
-step() { printf '\n\e[1;35m==>\e[0m \e[1m%s\e[0m\n' "$*"; }
+# ------------------------------------------------------------------ display
+B=$'\e[1m' DIM=$'\e[90m' RED=$'\e[1;31m' GRN=$'\e[32m' BLU=$'\e[34m' MAG=$'\e[35m' CYN=$'\e[36m' R=$'\e[0m'
+current=''
+
+die() { printf '\n  %serror:%s %s\n' "$RED" "$R" "$*" >&2; exit 1; }
+say() { printf '  %s\n' "$*"; }
+step() { # start a step: finishes the previous one with a tick
+    done_step
+    current=$*
+    printf '  %s>%s  %s' "$MAG" "$R" "$current"
+}
+done_step() {
+    [[ -n $current ]] || return 0
+    printf '\r\e[K  %sok%s %s%s%s\n' "$GRN" "$R" "$DIM" "$current" "$R"
+    current=''
+}
+on_error() {
+    printf '\n\n  %sInstallation failed during: %s%s\n  Last lines of %s:\n\n' "$RED" "${current:-startup}" "$R" "$LOG"
+    tail -n 15 "$LOG" 2>/dev/null | sed 's/^/    /'
+}
+trap on_error ERR
+
+progress_bar() { # <done> <total> <label>: redraws the current step line
+    local n=$1 total=$2 width=30 filled
+    filled=$((total > 0 ? n * width / total : 0))
+    ((filled > width)) && filled=$width
+    printf '\r\e[K  %s>%s  %s  %s%s%s%s%s  %s%d/%d%s  %s%.28s%s' "$MAG" "$R" "$current" \
+        "$BLU" "$(printf '%*s' "$filled" '' | tr ' ' '#')" "$DIM" "$(printf '%*s' $((width - filled)) '' | tr ' ' '.')" "$R" \
+        "$B" "$n" "$total" "$R" "$DIM" "$3" "$R"
+}
 
 while (($#)); do
     case $1 in
@@ -30,6 +61,7 @@ done
 
 ((EUID == 0)) || die "run as root"
 [[ -d $CB/repo ]] || die "package repository not found at $CB/repo"
+: >"$LOG"
 
 # ---------------------------------------------------------------- target disk
 candidate_disks() {
@@ -44,48 +76,52 @@ candidate_disks() {
 if [[ -z $disk ]]; then
     mapfile -t disks < <(candidate_disks)
     ((${#disks[@]})) || die "no installable disk found"
-    echo "Disks:"
-    lsblk -dpo NAME,SIZE,MODEL,TRAN "${disks[@]}"
     if ((${#disks[@]} == 1)); then
         disk=${disks[0]}
     else
-        read -rp "Install to which disk? (full path, e.g. ${disks[0]}) " disk
+        say "${B}Disks${R}"
+        lsblk -dpo NAME,SIZE,MODEL,TRAN "${disks[@]}" | sed 's/^/    /'
+        echo
+        read -rp "  Install to which disk? (full path, e.g. ${disks[0]}) " disk
     fi
 fi
 [[ -b $disk ]] || die "$disk is not a block device"
 
 if ((!assume_yes)); then
-    printf '\n\e[1;31mEVERYTHING on %s will be erased:\e[0m\n' "$disk"
-    lsblk -po NAME,SIZE,FSTYPE,LABEL "$disk"
-    read -rp "Type 'wipe' to continue: " answer
+    say "${B}Target disk${R}  ${CYN}$disk${R}  $(lsblk -dno SIZE,MODEL "$disk" | xargs)"
+    lsblk -no NAME,SIZE,FSTYPE,LABEL "$disk" | tail -n +2 | sed 's/^/    /'
+    echo
+    say "${RED}Everything on this disk will be erased.${R}"
+    read -rp "  Type 'wipe' to continue: " answer
     [[ $answer == wipe ]] || die "aborted, nothing was changed"
+    echo
 fi
 
 # ------------------------------------------------------------------- password
 while [[ -z $password ]]; do
-    read -rsp "Password for $USERNAME: " password; echo
-    read -rsp "Again: " again; echo
-    [[ $password == "$again" ]] || { echo "Passwords differ."; password=''; }
+    read -rsp "  Password for ${USERNAME}: " password; echo
+    read -rsp "  Again: " again; echo
+    [[ $password == "$again" ]] || { say "Passwords differ, try again."; password=''; }
 done
+echo
 
 start=$SECONDS
 
 # ----------------------------------------------------------------- partitions
 step "Partitioning $disk"
-umount -R "$MNT" 2>/dev/null || true
-wipefs -af "$disk" >/dev/null
-sgdisk --zap-all "$disk" >/dev/null
-sgdisk -n1:0:+1G -t1:ef00 -c1:EFI -n2:0:0 -t2:8304 -c2:crunchyboy "$disk" >/dev/null
-partx -u "$disk" 2>/dev/null || true
-udevadm settle 2>/dev/null || sleep 2
+{
+    umount -R "$MNT" 2>/dev/null || true
+    wipefs -af "$disk"
+    sgdisk --zap-all "$disk"
+    sgdisk -n1:0:+1G -t1:ef00 -c1:EFI -n2:0:0 -t2:8304 -c2:crunchyboy "$disk"
+    partx -u "$disk" 2>/dev/null || true
+    udevadm settle 2>/dev/null || sleep 2
+} >>"$LOG" 2>&1
 mapfile -t parts < <(lsblk -lnpo NAME "$disk" | tail -n +2)
-esp=${parts[0]} root=${parts[1]}
+esp=${parts[0]:-} root=${parts[1]:-}
 [[ -b $esp && -b $root ]] || die "partitions did not appear"
 
 step "Creating filesystems"
-mkfs.fat -F32 -n EFI "$esp" >/dev/null
-mkfs.btrfs -qf -L crunchyboy "$root"
-
 # Subvolumes: only @ (the OS) is snapshotted. Everything listed separately
 # here survives a rollback untouched.
 declare -A subvols=(
@@ -95,23 +131,27 @@ declare -A subvols=(
     [@pkg]=var/cache/pacman/pkg
     [@docker]=var/lib/docker
 )
-mount "$root" "$MNT"
-btrfs -q subvolume create "$MNT/@"
-for sv in "${!subvols[@]}"; do btrfs -q subvolume create "$MNT/$sv"; done
-umount "$MNT"
+{
+    mkfs.fat -F32 -n EFI "$esp"
+    mkfs.btrfs -f -L crunchyboy "$root"
+    mount "$root" "$MNT"
+    btrfs subvolume create "$MNT/@"
+    for sv in "${!subvols[@]}"; do btrfs subvolume create "$MNT/$sv"; done
+    umount "$MNT"
 
-mount -o "$BTRFS_OPTS,subvol=@" "$root" "$MNT"
-for sv in "${!subvols[@]}"; do
-    mkdir -p "$MNT/${subvols[$sv]}"
-    mount -o "$BTRFS_OPTS,subvol=$sv" "$root" "$MNT/${subvols[$sv]}"
-done
-mkdir -p "$MNT/efi"
-mount "$esp" "$MNT/efi"
+    mount -o "$BTRFS_OPTS,subvol=@" "$root" "$MNT"
+    for sv in "${!subvols[@]}"; do
+        mkdir -p "$MNT/${subvols[$sv]}"
+        mount -o "$BTRFS_OPTS,subvol=$sv" "$root" "$MNT/${subvols[$sv]}"
+    done
+    mkdir -p "$MNT/efi"
+    mount "$esp" "$MNT/efi"
+} >>"$LOG" 2>&1
 
 # ------------------------------------------------------------------- packages
 step "Installing packages"
 # Configuration the package hooks read (initramfs layout, console) goes in
-# first so the boot images are built once, correctly.
+# first so the boot images are built correctly the first time.
 install -Dm644 "$CB/rootfs/etc/mkinitcpio.conf.d/crunchyboy.conf" -t "$MNT/etc/mkinitcpio.conf.d/"
 install -Dm644 "$CB/rootfs/etc/vconsole.conf" -t "$MNT/etc/"
 
@@ -119,6 +159,9 @@ conf=$(mktemp)
 cat >"$conf" <<EOF
 [options]
 Architecture = auto
+# Install straight from the USB stick instead of copying every package to the
+# new disk first.
+CacheDir = $CB/repo
 # Signatures were verified when the repository was built; the USB stick is
 # the trust boundary from here on.
 SigLevel = Never
@@ -130,16 +173,30 @@ mapfile -t pkgs < <(grep -hvE '^\s*(#|$)' "$CB/packages/official.txt")
 while read -r name _; do
     compgen -G "$CB/repo/$name-[0-9]*.pkg.tar.zst" >/dev/null && pkgs+=("$name")
 done < <(grep -vE '^\s*(#|$)' "$CB/packages/aur.txt")
-# -K: give the new system its own package-signing keyring.
-# SNAP_PAC_SKIP: no snapshots while there is no system to snapshot yet.
-SNAP_PAC_SKIP=y pacstrap -K -C "$conf" "$MNT" "${pkgs[@]}"
-rm -f "$conf"
 
+# -K: give the new system its own package-signing keyring.
+# -c: use the CacheDir above rather than one on the new disk.
+# SNAP_PAC_SKIP: no snapshots while there is no system to snapshot yet.
+total=0 n=0
+while IFS= read -r line; do
+    printf '%s\n' "$line" >>"$LOG"
+    if [[ $line =~ ^Packages\ \(([0-9]+)\) ]]; then
+        total=${BASH_REMATCH[1]}
+    elif [[ $line =~ ^installing\ ([^.]+)\.\.\. ]]; then
+        n=$((n + 1))
+        progress_bar "$n" "$total" "${BASH_REMATCH[1]}"
+    elif [[ $line == ':: Running post-transaction hooks...' ]]; then
+        printf '\r\e[K  %s>%s  %s  %sfinishing up (building boot images)%s' "$MAG" "$R" "$current" "$DIM" "$R"
+    fi
+done < <(SNAP_PAC_SKIP=y pacstrap -K -c -C "$conf" "$MNT" "${pkgs[@]}" 2>&1; echo "pacstrap-exit=$?")
+rm -f "$conf"
+grep -q '^pacstrap-exit=0$' "$LOG" || { false; }
+
+# ---------------------------------------------------------------------- system
+step "Configuring the system"
 # The rest of our configuration, over the top of the package defaults.
 cp -a --no-preserve=ownership "$CB/rootfs/." "$MNT/"
 
-# ---------------------------------------------------------------------- fstab
-step "Configuring the system"
 root_uuid=$(blkid -s UUID -o value "$root")
 esp_uuid=$(blkid -s UUID -o value "$esp")
 {
@@ -153,10 +210,15 @@ esp_uuid=$(blkid -s UUID -o value "$esp")
 
 install -m755 "$CB/chroot-setup" "$MNT/root/chroot-setup"
 USERNAME=$USERNAME HOSTNAME=$HOSTNAME TIMEZONE=$TIMEZONE \
-    arch-chroot "$MNT" /root/chroot-setup
+    arch-chroot "$MNT" /root/chroot-setup >>"$LOG" 2>&1
 rm "$MNT/root/chroot-setup"
-printf '%s:%s\n' "$USERNAME" "$password" | arch-chroot "$MNT" chpasswd
+printf '%s:%s\n' "$USERNAME" "$password" | arch-chroot "$MNT" chpasswd >>"$LOG" 2>&1
 
+step "Finishing"
+cp "$LOG" "$MNT/var/log/crunchyboy-install.log"
 sync
-umount -R "$MNT"
-step "Done in $((SECONDS - start)) seconds. Remove the USB stick and reboot."
+umount -R "$MNT" >>"$LOG" 2>&1
+done_step
+
+elapsed=$((SECONDS - start))
+printf '\n  %sCrunchyBoy is installed.%s  %s%dm %02ds%s\n\n' "$B$GRN" "$R" "$DIM" $((elapsed / 60)) $((elapsed % 60)) "$R"
