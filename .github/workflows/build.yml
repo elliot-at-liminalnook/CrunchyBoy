@@ -32,7 +32,7 @@ jobs:
       - name: Test ISO in a virtual machine
         run: |
           docker run --rm --privileged -v "$PWD:/work" -v /dev:/dev archlinux:latest bash -c '
-            pacman -Sy --noconfirm --needed qemu-base edk2-ovmf libarchive socat ffmpeg >/dev/null
+            pacman -Syu --noconfirm --needed qemu-base qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf libarchive socat ffmpeg >/dev/null
             /work/test/vm-test.sh /work/build/out/*.iso /work/build/vm'
 
       - name: Upload ISO

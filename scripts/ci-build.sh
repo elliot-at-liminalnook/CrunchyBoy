@@ -11,7 +11,7 @@ mkdir -p "$build"
 
 grep -q '^\[multilib\]' /etc/pacman.conf ||
     printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >>/etc/pacman.conf
-pacman -Syu --noconfirm --needed archiso base-devel git qemu-base edk2-ovmf
+pacman -Syu --noconfirm --needed archiso base-devel git
 
 id builder &>/dev/null || useradd -m builder
 install -d -o builder "$build/aur"
