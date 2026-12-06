@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
-      contents: read
+      contents: write       # publish screen recordings to the "media" branch
       id-token: write       # sign the build provenance attestation
       attestations: write
     steps:
@@ -83,6 +83,20 @@ jobs:
             pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinux >/dev/null 2>&1
             pacman -Syu --noconfirm --needed qemu-base qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf libarchive socat ffmpeg >/dev/null
             /work/test/vm-test.sh /work/build/out/*.iso /work/build/vm'
+
+      - name: Publish screen recordings to the media branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$USER" build/vm 2>/dev/null || true
+          compgen -G "build/vm/*.gif" >/dev/null || exit 0
+          mkdir media && cp build/vm/*.gif media/ && cd media
+          git init -q -b media
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Screen recordings from ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" media
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

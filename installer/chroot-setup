@@ -49,3 +49,5 @@ systemctl -q enable \
 
 # Baseline to roll back to, taken last so it includes everything above.
 snapper --no-dbus -c root create -d "Fresh install"
+# Regenerate the boot menu so the snapshot just taken is listed in it.
+grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
