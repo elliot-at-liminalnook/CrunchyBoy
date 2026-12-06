@@ -31,6 +31,22 @@ To build by hand on an Arch machine or container, as root:
     scripts/ci-build.sh build
     test/vm-test.sh build/out/*.iso
 
+## Security checks in the build
+
+- Arch package signatures are verified when the offline repository is built.
+- AUR recipes are pinned to reviewed commits (`packages/aur.txt`); the vendor
+  binaries they repackage are scanned with ClamAV.
+- `arch-audit` reports open Arch security advisories for the exact package
+  versions shipped (in the run summary and the `reports` artifact).
+- ShellCheck, gitleaks (secrets) and zizmor (workflow audit) run on every push.
+- The ISO gets a signed build-provenance attestation. Before flashing:
+
+      gh attestation verify crunchyboy-*.iso --repo elliot-at-liminalnook/CrunchyBoy
+
+- The installer checks every file on the stick against hashes recorded at
+  build time before it touches the disk.
+- The installed system has a default-deny inbound firewall (`/etc/nftables.conf`).
+
 ## Install
 
 1. Write the ISO to a USB stick (`dd`, balenaEtcher, Rufus in DD mode).

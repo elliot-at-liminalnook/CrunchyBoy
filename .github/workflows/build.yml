@@ -12,12 +12,45 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Build inputs are pinned: actions by commit, the container by digest.
+  # Arch is a rolling release, so packages inside it are still brought up to
+  # date at build time, with their signatures checked.
+  ARCH_IMAGE: archlinux@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7
+
 jobs:
+  checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Lint scripts, scan for secrets, audit the workflow
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work "$ARCH_IMAGE" bash -euc '
+            pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinux >/dev/null 2>&1
+            pacman -Syu --noconfirm --needed shellcheck gitleaks zizmor git >/dev/null
+            git config --global --add safe.directory /work
+            echo "== shellcheck";  shellcheck -S warning installer/* live/* scripts/*.sh test/*.sh rootfs/usr/local/bin/*
+            echo "== gitleaks";    gitleaks git --no-banner --redact .
+            echo "== zizmor";      zizmor --offline .github/workflows'
+
   iso:
+    name: Build, scan and test ISO
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write       # sign the build provenance attestation
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -28,31 +61,51 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Build ISO
+      - name: Build packages, run security checks, build ISO
         run: |
-          docker run --rm --privileged -v "$PWD:/work" -v /dev:/dev archlinux:latest \
+          docker run --rm --privileged -v "$PWD:/work" -v /dev:/dev "$ARCH_IMAGE" \
             /work/scripts/ci-build.sh /work/build
+
+      - name: Security summary
+        if: always()
+        run: |
+          {
+            echo "## Security checks"
+            echo "### Malware scan of AUR vendor binaries"
+            echo '```'; cat build/security/malware.txt 2>/dev/null || echo "not run"; echo '```'
+            echo "### Open Arch security advisories for shipped package versions"
+            echo '```'; cat build/security/advisories.txt 2>/dev/null || echo "not run"; echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
 
       - name: Test ISO in a virtual machine
         run: |
-          docker run --rm --privileged -v "$PWD:/work" -v /dev:/dev archlinux:latest bash -c '
+          docker run --rm --privileged -v "$PWD:/work" -v /dev:/dev "$ARCH_IMAGE" bash -c '
+            pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinux >/dev/null 2>&1
             pacman -Syu --noconfirm --needed qemu-base qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf libarchive socat ffmpeg >/dev/null
             /work/test/vm-test.sh /work/build/out/*.iso /work/build/vm'
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: build/out/*.iso
+
       - name: Upload ISO
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crunchyboy-iso
-          path: build/out/*.iso
+          path: |
+            build/out/*.iso
+            build/out/SHA256SUMS
           compression-level: 0
           retention-days: 30
 
-      - name: Upload VM logs
+      - name: Upload test logs, recordings and security reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: vm-logs-and-recordings
+          name: reports
           path: |
             build/vm/*.log
             build/vm/*.gif
+            build/security/
           if-no-files-found: ignore

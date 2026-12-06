@@ -28,6 +28,7 @@ plymouth
 
 # Network and Bluetooth
 networkmanager
+nftables
 bluez
 bluez-utils
 tailscale
@@ -65,7 +66,6 @@ slurp
 wl-clipboard
 ttf-jetbrains-mono-nerd
 noto-fonts
-noto-fonts-cjk
 noto-fonts-emoji
 
 # Terminal, shell, command-line tools
@@ -92,7 +92,6 @@ discord
 signal-desktop
 telegram-desktop
 vlc
-vlc-plugins-all
 
 # Development
 docker
@@ -102,6 +101,7 @@ kubectl
 helm
 k9s
 kind
+mise
 
 # RGB lighting and cooling
 openrgb

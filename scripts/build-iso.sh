@@ -20,6 +20,7 @@ cp -R "$repo" "$cb/repo"
 cp -R "$here/rootfs" "$here/packages" "$cb/"
 cp "$here/installer/chroot-setup" "$cb/"
 cp "$here/installer/crunchyboy-install" "$here/live/crunchyboy-live" "$root/usr/local/bin/"
+(cd "$cb" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
 echo 'crunchyboy-live' >>"$root/root/.zlogin"
 
 # archiso resets file modes unless told otherwise.

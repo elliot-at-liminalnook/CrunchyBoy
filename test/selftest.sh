@@ -20,9 +20,10 @@ check "/home is its own subvolume"        bash -c 'findmnt -no OPTIONS /home | g
 check "EFI partition mounted"             findmnt /efi
 check "baseline snapshot exists"          bash -c 'snapper -c root list | grep -q "Fresh install"'
 check "snapshot boot menu generated"      test -s /boot/grub/grub-btrfs.cfg
-for unit in NetworkManager tailscaled docker.socket grub-btrfsd coolercontrold; do
+for unit in NetworkManager nftables tailscaled docker.socket grub-btrfsd coolercontrold; do
     check "service $unit is active"       systemctl is-active "$unit"
 done
+check "firewall drops inbound by default"  bash -c 'nft list chain inet crunchyboy input | grep -q "policy drop"'
 check "no failed services"                bash -c '[[ -z $(systemctl --failed --no-legend) ]]'
 check "elliot is logged in automatically" bash -c 'loginctl list-users --no-legend | grep -q elliot'
 check "elliot can use docker"             bash -c 'id -nG elliot | grep -qw docker'

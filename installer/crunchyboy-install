@@ -107,6 +107,14 @@ echo
 
 start=$SECONDS
 
+# ------------------------------------------------------------------ integrity
+# Every file the installer is about to use is checked against the hashes
+# recorded when the ISO was built, before the disk is touched.
+if [[ -f $CB/SHA256SUMS ]]; then
+    step "Verifying the install media"
+    (cd "$CB" && sha256sum --quiet -c SHA256SUMS) >>"$LOG" 2>&1
+fi
+
 # ----------------------------------------------------------------- partitions
 step "Partitioning $disk"
 {

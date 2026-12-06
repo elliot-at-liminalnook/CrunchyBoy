@@ -44,7 +44,7 @@ fi
 grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
 
 systemctl -q enable \
-    NetworkManager bluetooth tailscaled docker.socket coolercontrold \
+    NetworkManager nftables bluetooth tailscaled docker.socket coolercontrold \
     grub-btrfsd snapper-cleanup.timer fstrim.timer systemd-timesyncd
 
 # Baseline to roll back to, taken last so it includes everything above.

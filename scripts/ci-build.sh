@@ -22,5 +22,7 @@ install -d -o builder "$build/aur"
 runuser -u builder -- "$here/scripts/build-aur.sh" "$build/aur"
 
 "$here/scripts/build-repo.sh" "$build/repo" "$build/aur"
+"$here/scripts/security-report.sh" "$build/repo" "$build/aur" "$build/security"
 "$here/scripts/build-iso.sh" "$build/repo" "$build/work" "$build/out"
 rm -rf "$build/work"
+(cd "$build/out" && sha256sum ./*.iso >SHA256SUMS)
