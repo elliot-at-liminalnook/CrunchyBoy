@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # CrunchyBoy installer: wipes one disk and installs the whole system from the
-# package repository bundled on the USB stick. No network needed.
+# USB stick: by unpacking the pre-built system image if the stick has one,
+# otherwise package by package from the bundled repository. No network needed.
 #
 #   crunchyboy-install                     interactive (the normal case)
 #   crunchyboy-install --disk /dev/X --yes --password-stdin    scripted, for tests
@@ -60,7 +61,7 @@ while (($#)); do
 done
 
 ((EUID == 0)) || die "run as root"
-[[ -d $CB/repo ]] || die "package repository not found at $CB/repo"
+[[ -f $CB/system.sfs || -d $CB/repo ]] || die "nothing to install: no system image or package repository in $CB"
 : >"$LOG"
 
 # ---------------------------------------------------------------- target disk
@@ -156,55 +157,46 @@ declare -A subvols=(
     mount "$esp" "$MNT/efi"
 } >>"$LOG" 2>&1
 
-# ------------------------------------------------------------------- packages
-step "Installing packages"
-# Configuration the package hooks read (initramfs layout, console) goes in
-# first so the boot images are built correctly the first time.
-install -Dm644 "$CB/rootfs/etc/mkinitcpio.conf.d/crunchyboy.conf" -t "$MNT/etc/mkinitcpio.conf.d/"
-install -Dm644 "$CB/rootfs/etc/vconsole.conf" -t "$MNT/etc/"
+# --------------------------------------------------------------------- system
+if [[ -f $CB/system.sfs ]]; then
+    # Fast path: the whole system was installed and configured once, when the
+    # ISO was built. Unpack that image instead of installing 800 packages.
+    step "Copying the system"
+    while IFS= read -r line; do
+        if [[ $line =~ ^[0-9]+$ ]]; then
+            progress_bar "$line" 100 "percent"
+        else
+            printf '%s\n' "$line" >>"$LOG"
+        fi
+    done < <(unsquashfs -f -quiet -percentage -d "$MNT" "$CB/system.sfs" 2>&1; echo "unsquashfs-exit=$?")
+    grep -q '^unsquashfs-exit=0$' "$LOG" || { false; }
+    setup_stage=machine
+else
+    step "Installing packages"
+    # Configuration the package hooks read (initramfs layout, console) goes in
+    # first so the boot images are built correctly the first time.
+    install -Dm644 "$CB/rootfs/etc/mkinitcpio.conf.d/crunchyboy.conf" -t "$MNT/etc/mkinitcpio.conf.d/"
+    install -Dm644 "$CB/rootfs/etc/vconsole.conf" -t "$MNT/etc/"
 
-conf=$(mktemp)
-cat >"$conf" <<EOF
-[options]
-Architecture = auto
-# Install straight from the USB stick instead of copying every package to the
-# new disk first.
-CacheDir = $CB/repo
-# Signatures were verified when the repository was built; the USB stick is
-# the trust boundary from here on.
-SigLevel = Never
-[crunchyboy]
-Server = file://$CB/repo
-EOF
-mapfile -t pkgs < <(grep -hvE '^\s*(#|$)' "$CB/packages/official.txt")
-# AUR packages are optional at install time: use whichever were built.
-while read -r name _; do
-    compgen -G "$CB/repo/$name-[0-9]*.pkg.tar.zst" >/dev/null && pkgs+=("$name")
-done < <(grep -vE '^\s*(#|$)' "$CB/packages/aur.txt")
+    total=0 n=0
+    while IFS= read -r line; do
+        printf '%s\n' "$line" >>"$LOG"
+        if [[ $line =~ ^Packages\ \(([0-9]+)\) ]]; then
+            total=${BASH_REMATCH[1]}
+        elif [[ $line =~ ^installing\ ([^.]+)\.\.\. ]]; then
+            n=$((n + 1))
+            progress_bar "$n" "$total" "${BASH_REMATCH[1]}"
+        elif [[ $line == ':: Running post-transaction hooks...' ]]; then
+            printf '\r\e[K  %s>%s  %s  %sfinishing up (building boot images)%s' "$MAG" "$R" "$current" "$DIM" "$R"
+        fi
+    done < <("$CB/install-packages" "$CB" "$MNT" 2>&1; echo "pacstrap-exit=$?")
+    grep -q '^pacstrap-exit=0$' "$LOG" || { false; }
+    # The rest of our configuration, over the top of the package defaults.
+    cp -a --no-preserve=ownership "$CB/rootfs/." "$MNT/"
+    setup_stage=all
+fi
 
-# -K: give the new system its own package-signing keyring.
-# -c: use the CacheDir above rather than one on the new disk.
-# SNAP_PAC_SKIP: no snapshots while there is no system to snapshot yet.
-total=0 n=0
-while IFS= read -r line; do
-    printf '%s\n' "$line" >>"$LOG"
-    if [[ $line =~ ^Packages\ \(([0-9]+)\) ]]; then
-        total=${BASH_REMATCH[1]}
-    elif [[ $line =~ ^installing\ ([^.]+)\.\.\. ]]; then
-        n=$((n + 1))
-        progress_bar "$n" "$total" "${BASH_REMATCH[1]}"
-    elif [[ $line == ':: Running post-transaction hooks...' ]]; then
-        printf '\r\e[K  %s>%s  %s  %sfinishing up (building boot images)%s' "$MAG" "$R" "$current" "$DIM" "$R"
-    fi
-done < <(SNAP_PAC_SKIP=y pacstrap -K -c -C "$conf" "$MNT" "${pkgs[@]}" 2>&1; echo "pacstrap-exit=$?")
-rm -f "$conf"
-grep -q '^pacstrap-exit=0$' "$LOG" || { false; }
-
-# ---------------------------------------------------------------------- system
 step "Configuring the system"
-# The rest of our configuration, over the top of the package defaults.
-cp -a --no-preserve=ownership "$CB/rootfs/." "$MNT/"
-
 root_uuid=$(blkid -s UUID -o value "$root")
 esp_uuid=$(blkid -s UUID -o value "$esp")
 {
@@ -218,7 +210,7 @@ esp_uuid=$(blkid -s UUID -o value "$esp")
 
 install -m755 "$CB/chroot-setup" "$MNT/root/chroot-setup"
 USERNAME=$USERNAME HOSTNAME=$HOSTNAME TIMEZONE=$TIMEZONE \
-    arch-chroot "$MNT" /root/chroot-setup >>"$LOG" 2>&1
+    arch-chroot "$MNT" /root/chroot-setup "$setup_stage" >>"$LOG" 2>&1
 rm "$MNT/root/chroot-setup"
 printf '%s:%s\n' "$USERNAME" "$password" | arch-chroot "$MNT" chpasswd >>"$LOG" 2>&1
 

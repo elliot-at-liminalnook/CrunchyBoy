@@ -1,80 +1,111 @@
 #!/usr/bin/env bash
-# Runs inside the freshly installed system (via arch-chroot) to finish setup.
+# Finishes setting up a CrunchyBoy system from inside it (via arch-chroot).
+#
+#   chroot-setup image     everything that is the same on every machine. Run
+#                          once when the pre-built system image is made.
+#   chroot-setup machine   everything specific to one install: user, boot
+#                          images for this hardware, bootloader, snapshots.
+#   chroot-setup all       both, for a package-by-package install.
 set -euo pipefail
-: "${USERNAME:?}" "${HOSTNAME:?}" "${TIMEZONE:?}"
+stage=${1:-all}
 
-# Locale, clock, name
-ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
-hwclock --systohc 2>/dev/null || true
-sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
-locale-gen >/dev/null
-echo "$HOSTNAME" >/etc/hostname
+image_stage() {
+    : "${HOSTNAME:?}" "${TIMEZONE:?}"
+    # Locale, clock, name
+    ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
+    sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+    locale-gen >/dev/null
+    echo "$HOSTNAME" >/etc/hostname
 
-# Package sources for the installed system: official mirrors plus multilib
-# (32-bit libraries, needed by Steam).
-# shellcheck disable=SC2016
-echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' >/etc/pacman.d/mirrorlist
-sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
+    # Package sources for the installed system: official mirrors plus multilib
+    # (32-bit libraries, needed by Steam).
+    # shellcheck disable=SC2016
+    echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' >/etc/pacman.d/mirrorlist
+    sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
 
-# User. /etc/skel already holds the desktop configuration.
-chmod 700 /etc/skel/.local/share/keyrings
-chmod 600 /etc/skel/.local/share/keyrings/*
-useradd -m -G wheel,docker,video,input -s /bin/bash "$USERNAME"
-passwd -l root >/dev/null
-echo '%wheel ALL=(ALL:ALL) ALL' >/etc/sudoers.d/wheel
-chmod 440 /etc/sudoers.d/wheel
-sed -i "s/@USERNAME@/$USERNAME/" /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    # Accounts: no root login, members of "wheel" may use sudo.
+    chmod 700 /etc/skel/.local/share/keyrings
+    chmod 600 /etc/skel/.local/share/keyrings/*
+    passwd -l root >/dev/null
+    echo '%wheel ALL=(ALL:ALL) ALL' >/etc/sudoers.d/wheel
+    chmod 440 /etc/sudoers.d/wheel
 
-# Snapshots: snapper config for / (the @ subvolume), stored in @snapshots.
-cp /usr/share/snapper/config-templates/default /etc/snapper/configs/root
-sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
-       -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
-       -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' \
-       /etc/snapper/configs/root
-sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/conf.d/snapper
-chmod 750 /.snapshots
+    # Snapshots: snapper config for / (the @ subvolume), stored in @snapshots.
+    cp /usr/share/snapper/config-templates/default /etc/snapper/configs/root
+    sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
+           -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
+           -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' \
+           /etc/snapper/configs/root
+    sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/conf.d/snapper
 
-# Your own files get snapshots too, on a timer (hourly, thinned out to a
-# week of dailies), independent of the system ones: rolling the OS back
-# never touches /home and vice versa. Browse them in /home/.snapshots.
-snapper --no-dbus -c home create-config /home
-sed -i -e 's/^TIMELINE_LIMIT_HOURLY=.*/TIMELINE_LIMIT_HOURLY="8"/' \
-       -e 's/^TIMELINE_LIMIT_DAILY=.*/TIMELINE_LIMIT_DAILY="7"/' \
-       -e 's/^TIMELINE_LIMIT_WEEKLY=.*/TIMELINE_LIMIT_WEEKLY="2"/' \
-       -e 's/^TIMELINE_LIMIT_MONTHLY=.*/TIMELINE_LIMIT_MONTHLY="0"/' \
-       -e 's/^TIMELINE_LIMIT_QUARTERLY=.*/TIMELINE_LIMIT_QUARTERLY="0"/' \
-       -e 's/^TIMELINE_LIMIT_YEARLY=.*/TIMELINE_LIMIT_YEARLY="0"/' \
-       -e "s/^ALLOW_USERS=.*/ALLOW_USERS=\"$USERNAME\"/" \
-       /etc/snapper/configs/home
-sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root home"/' /etc/conf.d/snapper
-# Game libraries and caches are big and replaceable: as their own subvolumes
-# they are left out of those snapshots, so deleting a game frees its space.
-for dir in .local/share/Steam .cache; do
-    btrfs subvolume create "/home/$USERNAME/$dir" >/dev/null
-    chown "$USERNAME:$USERNAME" "/home/$USERNAME/$dir"
-done
+    systemctl -q enable \
+        NetworkManager nftables bluetooth tailscaled docker.socket coolercontrold \
+        grub-btrfsd snapper-cleanup.timer snapper-timeline.timer fstrim.timer systemd-timesyncd \
+        cups.socket avahi-daemon fwupd-refresh.timer paccache.timer
+    # Per-user services: the keyring apps store logins in, and the SSH key agent.
+    systemctl -q --global enable gnome-keyring-daemon.socket ssh-agent.socket
+    # Let programs find printers and other devices by their .local names.
+    sed -i 's/^hosts: mymachines /hosts: mymachines mdns_minimal [NOTFOUND=return] /' /etc/nsswitch.conf
+}
 
-# Rebuild the boot images now that the splash theme is in place.
-mkinitcpio -P >/dev/null 2>&1
+machine_stage() {
+    : "${USERNAME:?}"
+    hwclock --systohc 2>/dev/null || true
+    # Identity of this install. The image deliberately ships without either.
+    [[ -s /etc/machine-id ]] || systemd-machine-id-setup >/dev/null 2>&1
+    if [[ ! -d /etc/pacman.d/gnupg ]]; then
+        pacman-key --init >/dev/null 2>&1
+        pacman-key --populate archlinux >/dev/null 2>&1
+        # Stop the key helpers, or the disk cannot be unmounted afterwards.
+        gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true
+    fi
 
-# Bootloader. The removable-media path makes the disk bootable even if the
-# firmware loses its boot entry; the named entry is added when possible.
-grub-install --target=x86_64-efi --efi-directory=/efi --removable --no-nvram >/dev/null
-if [[ -d /sys/firmware/efi/efivars ]] && efibootmgr >/dev/null 2>&1; then
-    grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=CrunchyBoy >/dev/null || true
-fi
-grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+    # User. /etc/skel already holds the desktop configuration.
+    useradd -m -G wheel,docker,video,input -s /bin/bash "$USERNAME"
+    sed -i "s/@USERNAME@/$USERNAME/" /etc/systemd/system/getty@tty1.service.d/autologin.conf
 
-systemctl -q enable \
-    NetworkManager nftables bluetooth tailscaled docker.socket coolercontrold \
-    grub-btrfsd snapper-cleanup.timer snapper-timeline.timer fstrim.timer systemd-timesyncd \
-    cups.socket avahi-daemon fwupd-refresh.timer paccache.timer
-# Per-user services: the keyring apps store logins in, and the SSH key agent.
-systemctl -q --global enable gnome-keyring-daemon.socket ssh-agent.socket
-# Let programs find printers and other devices by their .local names.
-sed -i 's/^hosts: mymachines /hosts: mymachines mdns_minimal [NOTFOUND=return] /' /etc/nsswitch.conf
+    chmod 750 /.snapshots
 
-# Baseline to roll back to, taken last so it includes everything above.
-snapper --no-dbus -c root create -d "Fresh install"
-# Regenerate the boot menu so the snapshot just taken is listed in it.
-grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+    # Your own files get snapshots too, on a timer (hourly, thinned out to a
+    # week of dailies), independent of the system ones: rolling the OS back
+    # never touches /home and vice versa. Browse them in /home/.snapshots.
+    snapper --no-dbus -c home create-config /home
+    sed -i -e 's/^TIMELINE_LIMIT_HOURLY=.*/TIMELINE_LIMIT_HOURLY="8"/' \
+           -e 's/^TIMELINE_LIMIT_DAILY=.*/TIMELINE_LIMIT_DAILY="7"/' \
+           -e 's/^TIMELINE_LIMIT_WEEKLY=.*/TIMELINE_LIMIT_WEEKLY="2"/' \
+           -e 's/^TIMELINE_LIMIT_MONTHLY=.*/TIMELINE_LIMIT_MONTHLY="0"/' \
+           -e 's/^TIMELINE_LIMIT_QUARTERLY=.*/TIMELINE_LIMIT_QUARTERLY="0"/' \
+           -e 's/^TIMELINE_LIMIT_YEARLY=.*/TIMELINE_LIMIT_YEARLY="0"/' \
+           -e "s/^ALLOW_USERS=.*/ALLOW_USERS=\"$USERNAME\"/" \
+           /etc/snapper/configs/home
+    sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root home"/' /etc/conf.d/snapper
+    # Game libraries and caches are big and replaceable: as their own subvolumes
+    # they are left out of those snapshots, so deleting a game frees its space.
+    for dir in .local/share/Steam .cache; do
+        btrfs subvolume create "/home/$USERNAME/$dir" >/dev/null
+        chown "$USERNAME:$USERNAME" "/home/$USERNAME/$dir"
+    done
+
+    # Rebuild the boot images now that the splash theme is in place.
+    mkinitcpio -P >/dev/null 2>&1
+
+    # Bootloader. The removable-media path makes the disk bootable even if the
+    # firmware loses its boot entry; the named entry is added when possible.
+    grub-install --target=x86_64-efi --efi-directory=/efi --removable --no-nvram >/dev/null
+    if [[ -d /sys/firmware/efi/efivars ]] && efibootmgr >/dev/null 2>&1; then
+        grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=CrunchyBoy >/dev/null || true
+    fi
+    grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+
+    # Baseline to roll back to, taken last so it includes everything above.
+    snapper --no-dbus -c root create -d "Fresh install"
+    # Regenerate the boot menu so the snapshot just taken is listed in it.
+    grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+}
+
+case $stage in
+    image)   image_stage ;;
+    machine) machine_stage ;;
+    all)     image_stage; machine_stage ;;
+    *)       echo "usage: chroot-setup image|machine|all" >&2; exit 2 ;;
+esac

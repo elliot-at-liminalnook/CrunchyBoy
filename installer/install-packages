@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Install every CrunchyBoy package into a target directory from the offline
+# package repository. Used by the installer (package-by-package mode) and by
+# build-image.sh (to make the pre-built system image).
+#
+# usage: install-packages <dir holding repo/ and packages/> <target-root>
+set -euo pipefail
+cb=$1 target=$2
+
+conf=$(mktemp)
+trap 'rm -f "$conf"' EXIT
+cat >"$conf" <<CONF
+[options]
+Architecture = auto
+# Install straight from the repository instead of copying every package to
+# the target first.
+CacheDir = $cb/repo
+# Signatures were verified when the repository was built; the repository is
+# the trust boundary from here on.
+SigLevel = Never
+[crunchyboy]
+Server = file://$cb/repo
+CONF
+
+mapfile -t pkgs < <(grep -hvE '^\s*(#|$)' "$cb/packages/official.txt")
+# AUR packages are optional: use whichever were built.
+while read -r name _; do
+    compgen -G "$cb/repo/$name-[0-9]*.pkg.tar.zst" >/dev/null && pkgs+=("$name")
+done < <(grep -vE '^\s*(#|$)' "$cb/packages/aur.txt")
+
+# -K: give the new system its own package-signing keyring.
+# -c: use the CacheDir above rather than one inside the target.
+# SNAP_PAC_SKIP: no snapshots while there is no system to snapshot yet.
+SNAP_PAC_SKIP=y pacstrap -K -c -C "$conf" "$target" "${pkgs[@]}"

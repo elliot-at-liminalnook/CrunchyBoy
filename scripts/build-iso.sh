@@ -2,11 +2,15 @@
 # Assemble the installer ISO: Arch's stock live-USB profile ("releng") plus
 # the CrunchyBoy installer, configuration and offline package repository.
 #
-# usage: build-iso.sh <package-repo-dir> <work-dir> <output-dir>
+# usage: build-iso.sh <package-repo-dir> <work-dir> <output-dir> [system-image.sfs]
+#
+# With a system image (from build-image.sh) the ISO carries that instead of
+# the package repository, and the installer unpacks it.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(realpath "$1") work=$(realpath -m "$2") out=$(realpath -m "$3")
+image=${4:+$(realpath "$4")}
 
 profile=$work/profile
 rm -rf "$profile"
@@ -16,9 +20,13 @@ cp -R /usr/share/archiso/configs/releng "$profile"
 root=$profile/airootfs
 cb=$root/opt/crunchyboy
 mkdir -p "$cb" "$root/usr/local/bin"
-cp -R "$repo" "$cb/repo"
-cp -R "$here/rootfs" "$here/packages" "$cb/"
-cp "$here/installer/chroot-setup" "$cb/"
+if [[ -n $image ]]; then
+    cp "$image" "$cb/system.sfs"
+else
+    cp -R "$repo" "$cb/repo"
+    cp -R "$here/rootfs" "$here/packages" "$cb/"
+fi
+cp "$here/installer/chroot-setup" "$here/installer/install-packages" "$cb/"
 cp "$here/installer/crunchyboy-install" "$here/live/crunchyboy-live" \
    "$here/rootfs/usr/local/bin/crunchyboy-hwcheck" "$root/usr/local/bin/"
 (cd "$cb" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
@@ -33,10 +41,10 @@ ln -sf /dev/null "$root/etc/systemd/system/mkinitcpio-generate-shutdown-ramfs.se
 
 # archiso resets file modes unless told otherwise.
 perms=''
-for f in /usr/local/bin/crunchyboy-{install,live,hwcheck} /opt/crunchyboy/chroot-setup; do
+for f in /usr/local/bin/crunchyboy-{install,live,hwcheck} /opt/crunchyboy/{chroot-setup,install-packages}; do
     perms+="  [\"$f\"]=\"0:0:755\"\n"
 done
-for f in "$here"/rootfs/usr/local/bin/*; do
+[[ -n $image ]] || for f in "$here"/rootfs/usr/local/bin/*; do
     perms+="  [\"/opt/crunchyboy/rootfs/usr/local/bin/${f##*/}\"]=\"0:0:755\"\n"
 done
 sed -i -e 's/^iso_name=.*/iso_name="crunchyboy"/' \
