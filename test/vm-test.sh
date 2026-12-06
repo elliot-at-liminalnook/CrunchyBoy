@@ -56,21 +56,21 @@ wait_for() { # <file> <pattern> <seconds>
     done
 }
 
-start_recording() { # <name>: grab the VM screen every 2 seconds
-    local name=$1 i=0
+start_recording() { # <name> [seconds between frames]
+    local name=$1 every=${2:-2} i=0
     rm -rf "frames-$name"; mkdir -p "frames-$name"
     (while kill -0 "$qemu_pid" 2>/dev/null; do
         monitor "screendump frames-$name/$(printf %06d $i).ppm"
-        i=$((i + 1)); sleep 2
+        i=$((i + 1)); sleep "$every"
     done) &
 }
 
-make_gif() { # <name>: drop repeated frames, 6 frames per second, 960 px wide
-    local name=$1
+make_gif() { # <name> [frames per second]: drop repeated frames, 960 px wide
+    local name=$1 fps=${2:-6}
     compgen -G "frames-$name/*.ppm" >/dev/null || return 0
     find "frames-$name" -name '*.ppm' -size -1k -delete
-    ffmpeg -loglevel error -y -framerate 6 -pattern_type glob -i "frames-$name/*.ppm" \
-        -vf "mpdecimate,setpts=N/6/TB,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse" \
+    ffmpeg -loglevel error -y -framerate "$fps" -pattern_type glob -i "frames-$name/*.ppm" \
+        -vf "mpdecimate,setpts=N/$fps/TB,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse" \
         "$name.gif" || echo "could not build $name.gif"
     rm -rf "frames-$name"
 }
@@ -81,7 +81,7 @@ uuid=$(blkid -s UUID -o value "$iso")
 : >install.log
 timeout "$t_install" "${qemu[@]}" -cdrom "$iso" \
     -kernel arch/boot/x86_64/vmlinuz-linux -initrd arch/boot/x86_64/initramfs-linux.img \
-    -append "archisobasedir=arch archisosearchuuid=$uuid crunchyboy.vmtest" \
+    -append "archisobasedir=arch archisosearchuuid=$uuid quiet crunchyboy.vmtest" \
     -serial file:install.log &
 qemu_pid=$!
 sleep 3
@@ -97,7 +97,7 @@ fi
 sleep 5
 kill "$qemu_pid" 2>/dev/null || true
 wait "$qemu_pid" 2>/dev/null || true
-make_gif 1-install
+make_gif 1-install 4
 cat install.log
 echo "::endgroup::"
 grep -aq CRUNCHYBOY-INSTALL-OK install.log || { echo "install failed"; exit 1; }
@@ -127,9 +127,9 @@ boot_installed() { # <phase> <recording-name>
         -smbios "type=11,value=io.systemd.credential:cb.phase=$phase" &
     qemu_pid=$!
     sleep 2
-    start_recording "$name"
+    start_recording "$name" 1
     wait "$qemu_pid" || true
-    make_gif "$name"
+    make_gif "$name" 2
     cat "$phase.log"
     echo "::endgroup::"
     grep -aq "CRUNCHYBOY-SELFTEST-OK $phase" "$phase.log" || { echo "self-test failed in phase: $phase"; exit 1; }

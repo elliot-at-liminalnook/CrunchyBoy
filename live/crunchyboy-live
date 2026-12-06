@@ -9,6 +9,9 @@ marker() {
     if grep -qw crunchyboy.vmtest /proc/cmdline; then echo "$1" >/dev/ttyS0; fi
 }
 
+# Keep kernel messages off the screen (they are still in dmesg).
+dmesg -n 1
+
 # Tokyo Night colours for the console (palette entries 0-15), then repaint.
 i=0
 for rgb in 1a1b26 f7768e 9ece6a e0af68 7aa2f7 bb9af7 7dcfff c0caf5 \
@@ -39,6 +42,8 @@ marker CRUNCHYBOY-INSTALLER-STARTED
 if crunchyboy-install; then
     marker CRUNCHYBOY-INSTALL-OK
     read -rp "  Remove the USB stick, then press Enter to reboot. "
+    clear
+    printf '\n\n  Rebooting into CrunchyBoy...\n'
     reboot
 else
     marker CRUNCHYBOY-INSTALL-FAILED

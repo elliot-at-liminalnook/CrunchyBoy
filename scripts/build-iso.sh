@@ -24,6 +24,13 @@ cp "$here/installer/crunchyboy-install" "$here/live/crunchyboy-live" \
 (cd "$cb" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
 echo 'crunchyboy-live' >>"$root/root/.zlogin"
 
+# A quiet boot: no kernel or service chatter over the installer screen, and
+# no doomed attempt to build a shutdown image on the read-only live system.
+grep -rlZ 'archisosearchuuid=' "$profile/efiboot" "$profile/syslinux" "$profile/grub" |
+    xargs -0 sed -i 's/archisosearchuuid=%ARCHISO_UUID%/& quiet/'
+mkdir -p "$root/etc/systemd/system"
+ln -sf /dev/null "$root/etc/systemd/system/mkinitcpio-generate-shutdown-ramfs.service"
+
 # archiso resets file modes unless told otherwise.
 perms=''
 for f in /usr/local/bin/crunchyboy-{install,live,hwcheck} /opt/crunchyboy/chroot-setup \
