@@ -1,0 +1,12 @@
+[Unit]
+Description=Rebuild the boot menu after a rollback
+ConditionPathExists=/var/lib/crunchyboy/refresh-boot-menu
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/grub-mkconfig -o /boot/grub/grub.cfg
+ExecStartPost=/usr/bin/rm -f /var/lib/crunchyboy/refresh-boot-menu
+
+[Install]
+WantedBy=multi-user.target

@@ -15,7 +15,7 @@ pacman-key --populate archlinux
 
 grep -q '^\[multilib\]' /etc/pacman.conf ||
     printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >>/etc/pacman.conf
-pacman -Syu --noconfirm --needed archiso base-devel git rust
+pacman -Syu --noconfirm --needed archiso base-devel git rust squashfs-tools arch-install-scripts
 
 id builder &>/dev/null || useradd -m builder
 install -d -o builder "$build/aur"
@@ -23,6 +23,9 @@ runuser -u builder -- "$here/scripts/build-aur.sh" "$build/aur"
 
 "$here/scripts/build-repo.sh" "$build/repo" "$build/aur"
 "$here/scripts/security-report.sh" "$build/repo" "$build/aur" "$build/security"
-"$here/scripts/build-iso.sh" "$build/repo" "$build/work" "$build/out"
+# Install the system once, here, so the installer only has to unpack it.
+"$here/scripts/build-image.sh" "$build/repo" "$build/work" "$build/system.sfs"
+"$here/scripts/build-iso.sh" "$build/repo" "$build/work" "$build/out" "$build/system.sfs"
+rm -f "$build/system.sfs"
 rm -rf "$build/work"
 (cd "$build/out" && sha256sum ./*.iso >SHA256SUMS)

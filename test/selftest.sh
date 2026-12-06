@@ -54,6 +54,8 @@ while IFS=$'\t' read -r name alias driver; do
     check "driver for $name ($driver)" bash -c "modprobe -R '$alias' | grep -qx '$driver'"
 done </run/credentials/@system/cb.devices
 check "graphics card firmware present"    bash -c 'ls /usr/lib/firmware/amdgpu/gc_12_0_1_*.zst /usr/lib/firmware/amdgpu/psp_14_0_3_*.zst'
+check "graphics tools installed"          bash -c 'pacman -Q lact vulkan-tools libva-utils && command -v vulkaninfo vainfo lact'
+check "graphics tuning service enabled"   systemctl is-enabled lactd
 check "hardware check tool runs"          bash -c 'crunchyboy-hwcheck; [[ $? -le 1 ]]'
 
 check "package keyring is initialised"    pacman-key --list-keys

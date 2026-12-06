@@ -26,6 +26,10 @@ src=$top/@snapshots/$n/snapshot
 old=@broken-$(date +%Y%m%d-%H%M%S)
 mv "$top/@" "$top/$old"
 btrfs subvolume snapshot "$src" "$top/@" >/dev/null
+# The restored system's boot menu dates from when the snapshot was taken;
+# ask it to rebuild the menu on its first boot (crunchyboy-bootmenu.service).
+mkdir -p "$top/@/var/lib/crunchyboy"
+touch "$top/@/var/lib/crunchyboy/refresh-boot-menu"
 echo "Snapshot $n is now the system. Previous system kept as $old."
 echo "Reboot to finish. To delete the old one later:"
 echo "  sudo mount -o subvolid=5 /dev/disk/by-label/crunchyboy /mnt && sudo btrfs subvolume delete /mnt/$old && sudo umount /mnt"

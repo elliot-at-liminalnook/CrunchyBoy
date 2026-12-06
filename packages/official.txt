@@ -110,6 +110,12 @@ openrgb
 liquidctl
 coolercontrol
 
+# Graphics card: tuning GUI (fans, power limit, temperatures) and two
+# command-line checks that Vulkan and video decoding use the card
+lact
+vulkan-tools
+libva-utils
+
 # File manager: USB drives, trash, phones, thumbnails, archives
 thunar
 gvfs
