@@ -1,0 +1,11 @@
+[Unit]
+Description=CrunchyBoy unattended test install (VM only)
+ConditionKernelCommandLine=crunchyboy.autotest
+After=multi-user.target pacman-init.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/crunchyboy-autotest
+
+[Install]
+WantedBy=multi-user.target

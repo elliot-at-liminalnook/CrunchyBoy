@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Unattended install for the automated VM test. Runs only when the live system
+# is booted with "crunchyboy.autotest" on the kernel command line, and only
+# ever touches a virtio disk (/dev/vda), which real hardware does not have.
+set -uo pipefail
+exec >/dev/ttyS0 2>&1
+if [[ -b /dev/vda ]] && echo crunchyboy-test | crunchyboy-install --disk /dev/vda --yes --password-stdin; then
+    echo CRUNCHYBOY-INSTALL-OK
+else
+    echo CRUNCHYBOY-INSTALL-FAILED
+fi
+systemctl poweroff

@@ -1,0 +1,11 @@
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=3
+GRUB_DISTRIBUTOR="CrunchyBoy"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+GRUB_CMDLINE_LINUX=""
+# Boot linux-zen by default; the stock kernel stays in the menu as a fallback.
+GRUB_TOP_LEVEL="/boot/vmlinuz-linux-zen"
+GRUB_PRELOAD_MODULES="part_gpt part_msdos"
+GRUB_GFXMODE=auto
+GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_DISABLE_RECOVERY=true

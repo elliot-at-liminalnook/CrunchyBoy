@@ -1,0 +1,6 @@
+theme = TokyoNight
+font-family = JetBrainsMono Nerd Font
+font-size = 12
+window-padding-x = 8
+window-padding-y = 6
+command = fish

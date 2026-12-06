@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Make a snapshot the permanent system.
+#
+#   crunchyboy-rollback        while booted into a snapshot from the boot menu:
+#                              keep the snapshot you are running
+#   crunchyboy-rollback N      roll back to snapshot number N (see: snapper list)
+#
+# The current system is kept as @broken-<date> in case you change your mind.
+# /home, logs, Docker data and the package cache are never touched.
+set -euo pipefail
+((EUID == 0)) || exec sudo "$0" "$@"
+
+n=${1:-}
+if [[ -z $n ]]; then
+    n=$(grep -oP 'subvol=/?@snapshots/\K[0-9]+(?=/snapshot)' /proc/cmdline || true)
+    [[ -n $n ]] || { echo "Not booted from a snapshot; give a snapshot number (snapper list)." >&2; exit 1; }
+fi
+
+top=$(mktemp -d)
+mount -o subvolid=5 /dev/disk/by-label/crunchyboy "$top"
+trap 'umount "$top"; rmdir "$top"' EXIT
+
+src=$top/@snapshots/$n/snapshot
+[[ -d $src ]] || { echo "Snapshot $n does not exist." >&2; exit 1; }
+
+old=@broken-$(date +%Y%m%d-%H%M%S)
+mv "$top/@" "$top/$old"
+btrfs subvolume snapshot "$src" "$top/@" >/dev/null
+echo "Snapshot $n is now the system. Previous system kept as $old."
+echo "Reboot to finish. To delete the old one later:"
+echo "  sudo mount -o subvolid=5 /dev/disk/by-label/crunchyboy /mnt && sudo btrfs subvolume delete /mnt/$old && sudo umount /mnt"

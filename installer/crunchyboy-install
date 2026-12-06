@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# CrunchyBoy installer: wipes one disk and installs the whole system from the
+# package repository bundled on the USB stick. No network needed.
+#
+#   crunchyboy-install                     interactive (the normal case)
+#   crunchyboy-install --disk /dev/X --yes --password-stdin    scripted, for tests
+set -euo pipefail
+umask 022
+
+CB=${CB_ROOT:-/opt/crunchyboy}
+MNT=${CB_MNT:-/mnt}
+USERNAME=elliot
+HOSTNAME=crunchyboy
+TIMEZONE=America/New_York
+BTRFS_OPTS=noatime,compress=zstd:1
+
+disk='' assume_yes=0 password=''
+
+die() { printf '\e[1;31merror:\e[0m %s\n' "$*" >&2; exit 1; }
+step() { printf '\n\e[1;35m==>\e[0m \e[1m%s\e[0m\n' "$*"; }
+
+while (($#)); do
+    case $1 in
+        --disk) disk=$2; shift 2 ;;
+        --yes) assume_yes=1; shift ;;
+        --password-stdin) IFS= read -r password; shift ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+
+((EUID == 0)) || die "run as root"
+[[ -d $CB/repo ]] || die "package repository not found at $CB/repo"
+
+# ---------------------------------------------------------------- target disk
+candidate_disks() {
+    # Whole disks, minus the USB stick we booted from and anything read-only.
+    local live=''
+    if mountpoint -q /run/archiso/bootmnt; then
+        live=$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/archiso/bootmnt)" 2>/dev/null | head -1)
+    fi
+    lsblk -dnpo NAME,TYPE,RO | awk -v live="/dev/$live" '$2=="disk" && $3==0 && $1!=live {print $1}'
+}
+
+if [[ -z $disk ]]; then
+    mapfile -t disks < <(candidate_disks)
+    ((${#disks[@]})) || die "no installable disk found"
+    echo "Disks:"
+    lsblk -dpo NAME,SIZE,MODEL,TRAN "${disks[@]}"
+    if ((${#disks[@]} == 1)); then
+        disk=${disks[0]}
+    else
+        read -rp "Install to which disk? (full path, e.g. ${disks[0]}) " disk
+    fi
+fi
+[[ -b $disk ]] || die "$disk is not a block device"
+
+if ((!assume_yes)); then
+    printf '\n\e[1;31mEVERYTHING on %s will be erased:\e[0m\n' "$disk"
+    lsblk -po NAME,SIZE,FSTYPE,LABEL "$disk"
+    read -rp "Type 'wipe' to continue: " answer
+    [[ $answer == wipe ]] || die "aborted, nothing was changed"
+fi
+
+# ------------------------------------------------------------------- password
+while [[ -z $password ]]; do
+    read -rsp "Password for $USERNAME: " password; echo
+    read -rsp "Again: " again; echo
+    [[ $password == "$again" ]] || { echo "Passwords differ."; password=''; }
+done
+
+start=$SECONDS
+
+# ----------------------------------------------------------------- partitions
+step "Partitioning $disk"
+umount -R "$MNT" 2>/dev/null || true
+wipefs -af "$disk" >/dev/null
+sgdisk --zap-all "$disk" >/dev/null
+sgdisk -n1:0:+1G -t1:ef00 -c1:EFI -n2:0:0 -t2:8304 -c2:crunchyboy "$disk" >/dev/null
+partx -u "$disk" 2>/dev/null || true
+udevadm settle 2>/dev/null || sleep 2
+mapfile -t parts < <(lsblk -lnpo NAME "$disk" | tail -n +2)
+esp=${parts[0]} root=${parts[1]}
+[[ -b $esp && -b $root ]] || die "partitions did not appear"
+
+step "Creating filesystems"
+mkfs.fat -F32 -n EFI "$esp" >/dev/null
+mkfs.btrfs -qf -L crunchyboy "$root"
+
+# Subvolumes: only @ (the OS) is snapshotted. Everything listed separately
+# here survives a rollback untouched.
+declare -A subvols=(
+    [@home]=home
+    [@snapshots]=.snapshots
+    [@log]=var/log
+    [@pkg]=var/cache/pacman/pkg
+    [@docker]=var/lib/docker
+)
+mount "$root" "$MNT"
+btrfs -q subvolume create "$MNT/@"
+for sv in "${!subvols[@]}"; do btrfs -q subvolume create "$MNT/$sv"; done
+umount "$MNT"
+
+mount -o "$BTRFS_OPTS,subvol=@" "$root" "$MNT"
+for sv in "${!subvols[@]}"; do
+    mkdir -p "$MNT/${subvols[$sv]}"
+    mount -o "$BTRFS_OPTS,subvol=$sv" "$root" "$MNT/${subvols[$sv]}"
+done
+mkdir -p "$MNT/efi"
+mount "$esp" "$MNT/efi"
+
+# ------------------------------------------------------------------- packages
+step "Installing packages"
+# Configuration the package hooks read (initramfs layout, console) goes in
+# first so the boot images are built once, correctly.
+install -Dm644 "$CB/rootfs/etc/mkinitcpio.conf.d/crunchyboy.conf" -t "$MNT/etc/mkinitcpio.conf.d/"
+install -Dm644 "$CB/rootfs/etc/vconsole.conf" -t "$MNT/etc/"
+
+conf=$(mktemp)
+cat >"$conf" <<EOF
+[options]
+Architecture = auto
+# Signatures were verified when the repository was built; the USB stick is
+# the trust boundary from here on.
+SigLevel = Never
+[crunchyboy]
+Server = file://$CB/repo
+EOF
+mapfile -t pkgs < <(grep -hvE '^\s*(#|$)' "$CB/packages/official.txt")
+# AUR packages are optional at install time: use whichever were built.
+while read -r name _; do
+    compgen -G "$CB/repo/$name-[0-9]*.pkg.tar.zst" >/dev/null && pkgs+=("$name")
+done < <(grep -vE '^\s*(#|$)' "$CB/packages/aur.txt")
+# -K: give the new system its own package-signing keyring.
+# SNAP_PAC_SKIP: no snapshots while there is no system to snapshot yet.
+SNAP_PAC_SKIP=y pacstrap -K -C "$conf" "$MNT" "${pkgs[@]}"
+rm -f "$conf"
+
+# The rest of our configuration, over the top of the package defaults.
+cp -a --no-preserve=ownership "$CB/rootfs/." "$MNT/"
+
+# ---------------------------------------------------------------------- fstab
+step "Configuring the system"
+root_uuid=$(blkid -s UUID -o value "$root")
+esp_uuid=$(blkid -s UUID -o value "$esp")
+{
+    echo "# <device> <mountpoint> <type> <options> <dump> <pass>"
+    echo "UUID=$root_uuid / btrfs $BTRFS_OPTS,subvol=@ 0 0"
+    for sv in "${!subvols[@]}"; do
+        echo "UUID=$root_uuid /${subvols[$sv]} btrfs $BTRFS_OPTS,subvol=$sv 0 0"
+    done
+    echo "UUID=$esp_uuid /efi vfat umask=0077 0 2"
+} >"$MNT/etc/fstab"
+
+install -m755 "$CB/chroot-setup" "$MNT/root/chroot-setup"
+USERNAME=$USERNAME HOSTNAME=$HOSTNAME TIMEZONE=$TIMEZONE \
+    arch-chroot "$MNT" /root/chroot-setup
+rm "$MNT/root/chroot-setup"
+printf '%s:%s\n' "$USERNAME" "$password" | arch-chroot "$MNT" chpasswd
+
+sync
+umount -R "$MNT"
+step "Done in $((SECONDS - start)) seconds. Remove the USB stick and reboot."

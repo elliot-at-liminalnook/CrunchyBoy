@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Runs inside the freshly installed system (via arch-chroot) to finish setup.
+set -euo pipefail
+: "${USERNAME:?}" "${HOSTNAME:?}" "${TIMEZONE:?}"
+
+# Locale, clock, name
+ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
+hwclock --systohc 2>/dev/null || true
+sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+locale-gen >/dev/null
+echo "$HOSTNAME" >/etc/hostname
+
+# Package sources for the installed system: official mirrors plus multilib
+# (32-bit libraries, needed by Steam).
+# shellcheck disable=SC2016
+echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' >/etc/pacman.d/mirrorlist
+sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
+
+# User. /etc/skel already holds the desktop configuration.
+useradd -m -G wheel,docker,video,input -s /bin/bash "$USERNAME"
+passwd -l root >/dev/null
+echo '%wheel ALL=(ALL:ALL) ALL' >/etc/sudoers.d/wheel
+chmod 440 /etc/sudoers.d/wheel
+sed -i "s/@USERNAME@/$USERNAME/" /etc/systemd/system/getty@tty1.service.d/autologin.conf
+
+# Snapshots: snapper config for / (the @ subvolume), stored in @snapshots.
+cp /usr/share/snapper/config-templates/default /etc/snapper/configs/root
+sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
+       -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
+       -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' \
+       /etc/snapper/configs/root
+sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/conf.d/snapper
+chmod 750 /.snapshots
+
+# Bootloader. The removable-media path makes the disk bootable even if the
+# firmware loses its boot entry; the named entry is added when possible.
+grub-install --target=x86_64-efi --efi-directory=/efi --removable --no-nvram >/dev/null
+if [[ -d /sys/firmware/efi/efivars ]] && efibootmgr >/dev/null 2>&1; then
+    grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=CrunchyBoy >/dev/null || true
+fi
+grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+
+systemctl -q enable \
+    NetworkManager bluetooth tailscaled docker.socket coolercontrold \
+    grub-btrfsd snapper-cleanup.timer fstrim.timer systemd-timesyncd
+
+# Baseline to roll back to, taken last so it includes everything above.
+snapper --no-dbus -c root create -d "Fresh install"

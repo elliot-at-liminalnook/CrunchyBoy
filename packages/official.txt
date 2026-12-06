@@ -108,3 +108,6 @@ kind
 openrgb
 liquidctl
 coolercontrol
+
+# File manager
+thunar

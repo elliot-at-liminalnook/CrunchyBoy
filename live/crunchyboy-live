@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Shown on the first console of the live USB: runs the installer.
+[[ $(tty) == /dev/tty1 ]] || exit 0
+grep -qw crunchyboy.autotest /proc/cmdline && exit 0
+
+clear
+cat <<'BANNER'
+
+   ____                       _           ____
+  / ___|_ __ _   _ _ __   ___| |__  _   _| __ )  ___  _   _
+ | |   | '__| | | | '_ \ / __| '_ \| | | |  _ \ / _ \| | | |
+ | |___| |  | |_| | | | | (__| | | | |_| | |_) | (_) | |_| |
+  \____|_|   \__,_|_| |_|\___|_| |_|\__, |____/ \___/ \__, |
+                                    |___/             |___/
+  installer
+
+BANNER
+if crunchyboy-install; then
+    read -rp "Press Enter to reboot (remove the USB stick first)... "
+    reboot
+else
+    echo
+    echo "Installation did not finish. You are in a root shell; run 'crunchyboy-install' to retry."
+fi
