@@ -83,6 +83,9 @@ Or, from a running system, `snapper list` and `crunchyboy-rollback <number>`.
 
 ## Day to day
 
+The full list of customisations and how to extend them is in
+[docs/GUIDE.md](docs/GUIDE.md).
+
 Press **Super+/** for a searchable list of every key binding. The ones worth
 knowing first:
 
