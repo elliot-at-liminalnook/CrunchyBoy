@@ -9,6 +9,23 @@ Radeon RX 9070 XT), built as an offline USB installer.
   the boot menu
 - Everything is installed from packages bundled on the USB stick
 
+## What it looks like
+
+Recorded by the build's virtual-machine test, so these show the latest ISO
+that was built, not a staged demo.
+
+**Installing from the USB stick**
+
+![The installer checking hardware, asking to type "wipe", then installing packages](https://raw.githubusercontent.com/elliot-at-liminalnook/CrunchyBoy/media/1-install.gif)
+
+**First boot and the desktop**
+
+![First boot into the Hyprland desktop with the bar and a system monitor open](https://raw.githubusercontent.com/elliot-at-liminalnook/CrunchyBoy/media/2-first-boot-and-desktop.gif)
+
+**Booting again after a rollback**
+
+![The system starting the desktop again after rolling back to a snapshot](https://raw.githubusercontent.com/elliot-at-liminalnook/CrunchyBoy/media/3-after-rollback.gif)
+
 ## Layout
 
 | Path | What it is |
