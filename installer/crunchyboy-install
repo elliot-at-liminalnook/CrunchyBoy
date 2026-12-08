@@ -65,12 +65,20 @@ done
 
 # ---------------------------------------------------------------- target disk
 candidate_disks() {
-    # Whole disks, minus the USB stick we booted from and anything read-only.
-    local live=''
+    # Whole disks, minus anything read-only and the USB stick we booted from.
+    # The stick is found two ways, because it can show up as a partition or
+    # as a filesystem covering the whole device: by what the live system is
+    # mounted from, and by the installer's own volume label.
+    local live=() src dev parent
     if mountpoint -q /run/archiso/bootmnt; then
-        live=$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/archiso/bootmnt)" 2>/dev/null | head -1)
+        src=$(findmnt -no SOURCE /run/archiso/bootmnt)
+        live+=("$(lsblk -no PKNAME "$src" 2>/dev/null | head -1)" "$(lsblk -dno NAME "$src" 2>/dev/null)")
     fi
-    lsblk -dnpo NAME,TYPE,RO | awk -v live="/dev/$live" '$2=="disk" && $3==0 && $1!=live {print $1}'
+    while read -r dev parent label; do
+        [[ $label == CRUNCHYBOY_* ]] && live+=("$dev" "$parent")
+    done < <(lsblk -rno NAME,PKNAME,LABEL | awk 'NF==3 {print $1, $2, $3} NF==2 {print $1, "-", $2}')
+    lsblk -dnpo NAME,TYPE,RO | awk -v skip=" ${live[*]} " \
+        '$2=="disk" && $3==0 { n=$1; sub("^/dev/", "", n); if (index(skip, " " n " ") == 0) print $1 }'
 }
 
 if [[ -z $disk ]]; then
@@ -82,7 +90,7 @@ if [[ -z $disk ]]; then
         say "${B}Disks${R}"
         lsblk -dpo NAME,SIZE,MODEL,TRAN "${disks[@]}" | sed 's/^/    /'
         echo
-        read -rp "  Install to which disk? (full path, e.g. ${disks[0]}) " disk
+        read -rp "  Install to which disk? (full path, e.g. /dev/nvme0n1) " disk
     fi
 fi
 [[ -b $disk ]] || die "$disk is not a block device"
